@@ -1,4 +1,4 @@
-const CACHE_NAME = "crisfala-pwa-v4";
+const CACHE_NAME = "crisfala-pwa-v5";
 const ASSETS = [
   "./",
   "./index.html",
@@ -34,18 +34,19 @@ self.addEventListener("fetch", (event) => {
   if (url.hostname.includes("googleapis.com")) {
     return;
   }
+  if (event.request.method !== "GET") {
+    return;
+  }
+  // Network-First para recibir actualizaciones al instante en iPhone (y respaldo offline si no hay señal)
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const networkFetch = fetch(event.request)
-        .then((resp) => {
-          if (resp && resp.status === 200 && event.request.method === "GET") {
-            const clone = resp.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
-          }
-          return resp;
-        })
-        .catch(() => cached);
-      return cached || networkFetch;
-    })
+    fetch(event.request)
+      .then((resp) => {
+        if (resp && resp.status === 200) {
+          const clone = resp.clone();
+          caches.open(CACHE_NAME).then((c) => c.put(event.request, clone));
+        }
+        return resp;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

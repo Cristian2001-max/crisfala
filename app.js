@@ -11,9 +11,11 @@
   const API_KEY_STORAGE = "crisfala_gemini_api_key";
   const SKILL_STORAGE = "crisfala_professor_skill";
   const GEMINI_MODELS = [
-    "gemini-2.5-flash",
-    "gemini-2.0-flash",
-    "gemini-flash-latest"
+    "gemini-3.1-flash-lite-preview",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-lite-latest",
+    "gemini-3.1-flash-lite",
+    "gemini-3-flash-preview"
   ];
 
   const LEAGUES = [
@@ -231,6 +233,18 @@
     );
   }
 
+  function unlockIosSpeech() {
+    // En iOS Safari, speechSynthesis debe activarse dentro de un toque del usuario
+    // para que las respuestas asíncronas del Profesor suenen en voz alta.
+    if (!("speechSynthesis" in window)) return;
+    try {
+      const u = new SpeechSynthesisUtterance(" ");
+      u.volume = 0;
+      u.lang = "pt-BR";
+      window.speechSynthesis.speak(u);
+    } catch (_) {}
+  }
+
   function speakPt(text, slow = false, onStateChange = null) {
     const clean = (text || "").trim();
     if (!clean || !("speechSynthesis" in window)) return;
@@ -248,25 +262,42 @@
     } catch (_) {}
   }
 
-  // ==================== MICROPHONE (iOS SAFARI & CHROME) ====================
+  // ==================== MICROPHONE (OPTIMIZADO PARA iPHONE SAFARI / PWA) ====================
   function supportsSpeechRecognition() {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
 
-  function stopRecognition() {
+  function stopRecognition(forceAbort = false) {
     if (activeRecognition) {
-      try { activeRecognition.stop(); } catch (_) {}
-      activeRecognition = null;
+      const rec = activeRecognition;
+      if (forceAbort) {
+        activeRecognition = null;
+        try { rec.abort(); } catch (_) {}
+      } else {
+        // stop() dispara onend entregando lo que iOS Safari ya capturó en interim/final
+        try { rec.stop(); } catch (_) {
+          activeRecognition = null;
+        }
+      }
     }
   }
 
   function startPtRecognition({ onInterim, onFinal, onError }) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      onError("Tu navegador no soporta reconocimiento de voz directo. Usa Safari en iPhone o escribe tu respuesta.");
+      onError("Reconocimiento directo no disponible aquí. Toca el cuadro de texto y usa el micrófono 🎙️ del teclado de tu iPhone.");
       return null;
     }
-    stopRecognition();
+
+    // Liberar audio en iOS para evitar choque de sesión con el micrófono
+    stopRecognition(true);
+    if ("speechSynthesis" in window) {
+      try { window.speechSynthesis.cancel(); } catch (_) {}
+    }
+    if (audioCtx && audioCtx.state === "running") {
+      try { audioCtx.suspend(); } catch (_) {}
+    }
+
     const rec = new SR();
     rec.lang = "pt-BR";
     rec.interimResults = true;
@@ -274,46 +305,81 @@
     rec.continuous = false;
 
     let finalTranscript = "";
+    let latestTranscript = "";
     let delivered = false;
+    let manualFallbackTimer = null;
+
+    const finishSuccess = (txt) => {
+      if (delivered) return;
+      delivered = true;
+      clearTimeout(manualFallbackTimer);
+      if (activeRecognition === rec) activeRecognition = null;
+      onFinal(txt);
+    };
+
+    const finishError = (msg) => {
+      if (delivered) return;
+      delivered = true;
+      clearTimeout(manualFallbackTimer);
+      if (activeRecognition === rec) activeRecognition = null;
+      onError(msg);
+    };
 
     rec.onresult = (ev) => {
-      let interim = "";
-      for (let i = ev.resultIndex; i < ev.results.length; i++) {
-        const t = ev.results[i][0].transcript;
-        if (ev.results[i].isFinal) finalTranscript += t + " ";
-        else interim += t;
+      let allText = "";
+      let finals = "";
+      for (let i = 0; i < ev.results.length; i++) {
+        const t = (ev.results[i][0]?.transcript || "").trim();
+        if (!t) continue;
+        allText += (allText ? " " : "") + t;
+        if (ev.results[i].isFinal) finals += (finals ? " " : "") + t;
       }
-      if (onInterim) onInterim((finalTranscript + interim).trim());
+      if (finals) finalTranscript = finals;
+      if (allText) latestTranscript = allText;
+      if (onInterim && latestTranscript) onInterim(latestTranscript);
     };
 
     rec.onerror = (ev) => {
-      if (delivered) return;
-      delivered = true;
-      activeRecognition = null;
+      const code = ev.error || "unknown";
+      // En iOS Safari, 'aborted' al pulsar Detener todavía puede tener texto capturado en latestTranscript
+      const captured = (finalTranscript || latestTranscript).trim();
+      if ((code === "aborted" || code === "no-speech") && captured) {
+        finishSuccess(captured);
+        return;
+      }
       const map = {
-        "not-allowed": "Permiso de micrófono denegado. Actívalo en Ajustes de Safari.",
-        "no-speech": "No escuché voz. Acércate al micrófono e intenta de nuevo.",
-        "audio-capture": "No se detectó micrófono disponible."
+        "not-allowed": "Permiso de micrófono bloqueado. En iPhone ve a Ajustes → Safari → Micrófono (Permitir) o usa el 🎙️ del teclado.",
+        "service-not-allowed": "Dictado de Siri/Safari desactivado. Activa Dictado en Ajustes → General → Teclado en tu iPhone.",
+        "no-speech": "No escuché voz. Habla un poco más fuerte o acerca el iPhone.",
+        "audio-capture": "El micrófono estaba ocupado por otro audio. Vuelve a tocar el botón.",
+        "network": "Error de red en el dictado de iOS. Verifica tu señal e intenta de nuevo."
       };
-      onError(map[ev.error] || `Error de micrófono (${ev.error}).`);
+      finishError(map[code] || `No se pudo captar voz (${code}). Intenta de nuevo o usa el 🎙️ del teclado.`);
     };
 
     rec.onend = () => {
-      activeRecognition = null;
-      if (delivered) return;
-      delivered = true;
-      const out = finalTranscript.trim();
-      if (out) onFinal(out);
-      else onError("No se escuchó ninguna palabra. Intenta hablar un poco más claro.");
+      const out = (finalTranscript || latestTranscript).trim();
+      if (out) finishSuccess(out);
+      else finishError("No se escuchó ninguna palabra. Habla claro cerca del micrófono e intenta otra vez.");
     };
+
+    // Respaldo de seguridad si iOS Safari se queda colgado más de 16s sin disparar onend
+    manualFallbackTimer = setTimeout(() => {
+      if (!delivered) {
+        const out = (finalTranscript || latestTranscript).trim();
+        try { rec.stop(); } catch (_) {}
+        if (out) finishSuccess(out);
+      }
+    }, 16000);
 
     activeRecognition = rec;
     try {
       rec.start();
       return rec;
-    } catch (e) {
+    } catch (_) {
       activeRecognition = null;
-      onError("No se pudo iniciar el micrófono.");
+      clearTimeout(manualFallbackTimer);
+      onError("El micrófono de iOS se está reiniciando. Espera 1 segundo y vuelve a tocar.");
       return null;
     }
   }
@@ -512,7 +578,7 @@
 
   // ==================== NAVIGATION ====================
   function showTab(tab) {
-    stopRecognition();
+    stopRecognition(true);
     activeTab = tab;
     document.querySelectorAll(".nav-item").forEach((b) => {
       b.classList.toggle("active", b.dataset.tab === tab);
@@ -731,47 +797,109 @@
       };
     }
 
+    // Garantizar que el historial SIEMPRE empiece con role: "user" (requisito estricto de Gemini)
+    let cleanHistory = Array.isArray(historyContents) ? [...historyContents] : [];
+    while (cleanHistory.length > 0 && cleanHistory[0].role !== "user") {
+      cleanHistory.shift();
+    }
+    if (!cleanHistory.length) {
+      cleanHistory = [{ role: "user", parts: [{ text: "Oi professor! Vamos começar." }] }];
+    }
+
+    let lastErrDetail = "";
     for (const model of GEMINI_MODELS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 14000);
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
         const resp = await fetch(url, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             systemInstruction: { parts: [{ text: systemInstruction }] },
-            contents: historyContents,
+            contents: cleanHistory,
             generationConfig: {
               temperature: 0.65,
-              maxOutputTokens: 360,
+              maxOutputTokens: 640,
               responseMimeType: "application/json"
             }
           })
         });
-        if (resp.status === 401 || resp.status === 403) {
-          throw new Error("API Key inválida o sin permisos.");
+        clearTimeout(timer);
+        if (resp.status === 400) {
+          const errJson = await resp.json().catch(() => ({}));
+          const msg = errJson?.error?.message || "Solicitud inválida";
+          if (/api key/i.test(msg)) throw new Error("API_KEY_INVALID");
+          lastErrDetail = `HTTP 400 (${model}): ${msg.slice(0, 80)}`;
+          continue;
         }
-        if (!resp.ok) continue;
+        if (resp.status === 401 || resp.status === 403) {
+          throw new Error("API_KEY_INVALID");
+        }
+        if (!resp.ok) {
+          lastErrDetail = `HTTP ${resp.status} en ${model}`;
+          continue;
+        }
         const data = await resp.json();
-        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const raw = parts.map((p) => p.text || "").join("").trim();
         if (raw) return parseProfessorJson(raw);
       } catch (err) {
-        if (String(err.message).includes("inválida")) {
+        clearTimeout(timer);
+        if (String(err?.message).includes("API_KEY_INVALID")) {
           return {
             habla_pt: "Ops! A sua chave da API Gemini parece inválida. Verifique na aba Perfil.",
             traduccion_es: "¡Ups! Tu clave de Gemini parece inválida. Verifícala en la pestaña Perfil.",
-            correccion: "Revisa que copiaste tu API Key sin espacios extra.",
+            correccion: "Asegúrate de pegar una clave válida de Google AI Studio (AIza...) sin espacios.",
             sugerencia_pt: "Vou verificar agora!"
           };
         }
+        lastErrDetail = err?.name === "AbortError" ? `Timeout en ${model}` : String(err?.message || "Error de red");
       }
     }
 
     return {
-      habla_pt: "Desculpa, tive um pequeno problema de conexão agora. Pode repetir sua frase?",
-      traduccion_es: "Disculpa, tuve un pequeño problema de conexión ahora. ¿Puedes repetir tu frase?",
-      correccion: "Comprueba tu conexión a internet e intenta enviar de nuevo.",
+      habla_pt: "Desculpa, tive um pequeno problema de conexão agora. Pode tentar de novo?",
+      traduccion_es: "Disculpa, tuve un pequeño problema de conexión ahora. ¿Puedes intentar de nuevo?",
+      correccion: `Detalle técnico: ${lastErrDetail || "sin respuesta del servidor"}. Prueba tu clave en 🏆 Perfil.`,
       sugerencia_pt: "Oi professor, tudo bem?"
     };
+  }
+
+  async function testGeminiApiKey() {
+    const key = getApiKey();
+    if (!key) return { ok: false, msg: "No hay ninguna clave guardada." };
+    for (const model of GEMINI_MODELS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "Responde solo: OK Brasil" }] }],
+            generationConfig: { maxOutputTokens: 20 }
+          })
+        });
+        clearTimeout(timer);
+        if (resp.status === 200) {
+          return { ok: true, msg: `✅ Conectado correctamente (${model})` };
+        }
+        const err = await resp.json().catch(() => ({}));
+        if (resp.status === 400 && /api key/i.test(err?.error?.message || "")) {
+          return { ok: false, msg: "❌ API Key inválida. Revísala en Google AI Studio." };
+        }
+        if (resp.status === 401 || resp.status === 403) {
+          return { ok: false, msg: "❌ API Key sin permisos o revocada." };
+        }
+      } catch (_) {
+        clearTimeout(timer);
+      }
+    }
+    return { ok: false, msg: "⚠️ No hubo respuesta de Gemini. Revisa tu conexión a internet." };
   }
 
   function parseProfessorJson(raw) {
@@ -802,6 +930,8 @@
       showTab("perfil");
       return;
     }
+    // Desbloquear audio de síntesis de voz en iOS Safari dentro del clic del usuario
+    unlockIosSpeech();
 
     const sysPrompt =
       `${getSkillPrompt()}\n\nEstudiante: ${progress.usuario}.\n${scenario.prompt}\n\n` +
@@ -891,9 +1021,10 @@
     document.getElementById("call-mic").onclick = () => toggleCallMic();
     document.getElementById("call-hangup").onclick = () => hangUpCall();
 
-    // Primer saludo del profesor
-    const initHistory = [{ role: "user", parts: [{ text: "Inicia la llamada saludando según el escenario." }] }];
-    callGeminiProfessor(initHistory, sysPrompt).then((reply) => {
+    // Primer saludo del profesor (guardamos también el turno inicial user para que el turno 2 sea válido!)
+    const initTurn = { role: "user", parts: [{ text: "Inicia la llamada saludando según el escenario." }] };
+    callSession.contents.push(initTurn);
+    callGeminiProfessor(callSession.contents, sysPrompt).then((reply) => {
       if (!callSession) return;
       callSession.contents.push({ role: "model", parts: [{ text: JSON.stringify(reply) }] });
       applyProfessorReply(reply, true);
@@ -1020,6 +1151,9 @@
     callSession.contents.push({ role: "user", parts: [{ text }] });
     if (callSession.contents.length > 16) {
       callSession.contents = callSession.contents.slice(-16);
+      while (callSession.contents.length && callSession.contents[0].role !== "user") {
+        callSession.contents.shift();
+      }
     }
     renderCallMessages();
 
@@ -1040,7 +1174,7 @@
   }
 
   function hangUpCall() {
-    stopRecognition();
+    stopRecognition(true);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     if (!callSession) return;
     clearInterval(callSession.timerId);
@@ -1305,9 +1439,11 @@
           Estado actual: <strong>${escHtml(masked)}</strong>
         </div>
         <input id="api-key-input" type="password" class="pt-input" style="padding:11px;font-size:14px" placeholder="Pega tu clave AIza... aquí" value="" autocomplete="off" />
+        <div id="api-test-status" style="font-size:12px;margin-top:8px;color:var(--text-sec)"></div>
         <div style="display:flex;gap:8px;margin-top:10px">
-          <button id="btn-save-key" class="btn-3d" style="flex:1">💾 Guardar Clave</button>
-          <button id="btn-clear-key" class="btn-ghost">🗑️ Borrar</button>
+          <button id="btn-save-key" class="btn-3d" style="flex:1">💾 Guardar</button>
+          <button id="btn-test-key" class="btn-3d green">🧪 Probar</button>
+          <button id="btn-clear-key" class="btn-ghost">🗑️</button>
         </div>
       </section>
 
@@ -1338,12 +1474,27 @@
       </section>
     `;
 
-    document.getElementById("btn-save-key").onclick = () => {
+    document.getElementById("btn-save-key").onclick = async () => {
       const val = document.getElementById("api-key-input").value.trim();
       if (!val) { showToast("⚠️ Pega tu clave primero"); return; }
       setApiKey(val);
-      showToast("✅ Clave guardada de forma privada en este dispositivo");
+      showToast("✅ Clave guardada. Probando conexión...");
       renderProfileView(container);
+      const st = document.getElementById("api-test-status");
+      if (st) {
+        st.textContent = "⏳ Probando conexión con Gemini...";
+        const res = await testGeminiApiKey();
+        if (st) {
+          st.textContent = res.msg;
+          st.style.color = res.ok ? "var(--success)" : "var(--error)";
+        }
+      }
+    };
+    document.getElementById("btn-test-key").onclick = async () => {
+      const st = document.getElementById("api-test-status");
+      if (st) { st.textContent = "⏳ Probando conexión con Gemini..."; st.style.color = "var(--cyan)"; }
+      const res = await testGeminiApiKey();
+      if (st) { st.textContent = res.msg; st.style.color = res.ok ? "var(--success)" : "var(--error)"; }
     };
     document.getElementById("btn-clear-key").onclick = () => {
       setApiKey("");
@@ -1408,7 +1559,7 @@
   }
 
   function closeLesson() {
-    stopRecognition();
+    stopRecognition(true);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     lessonSession = null;
     document.getElementById("overlay-screen").classList.add("hidden");
