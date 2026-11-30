@@ -1,0 +1,26 @@
+{
+  "name": "CrisFala · Portugués de Brasil",
+  "short_name": "CrisFala",
+  "description": "Aprende Portugués de Brasil con 10 unidades, 90 niveles, pronunciación y llamada IA con @professor-portugues-br.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0D0F14",
+  "theme_color": "#C41E3A",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

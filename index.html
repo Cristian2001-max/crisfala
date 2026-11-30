@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#C41E3A" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CrisFala" />
+  <title>CrisFala · Portugués de Brasil</title>
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Top Scarlet Hairline + HUD -->
+    <header id="top-hud" class="top-hud">
+      <div class="hud-brand">
+        <span class="brand-cris">Cris</span><span class="brand-fala">Fala</span>
+        <span class="brand-flag">🇧🇷</span>
+      </div>
+      <div class="hud-pills">
+        <span id="hud-streak" class="hud-pill streak">🔥 0</span>
+        <span id="hud-xp" class="hud-pill xp">⚡ 0</span>
+        <span id="hud-hearts" class="hud-pill hearts">❤️ 5</span>
+      </div>
+    </header>
+
+    <!-- Main Scrollable Content -->
+    <main id="main-view" class="main-view"></main>
+
+    <!-- Bottom iOS Tab Bar -->
+    <nav id="bottom-nav" class="bottom-nav" aria-label="Navegación principal">
+      <button class="nav-item active" data-tab="mapa">
+        <span class="nav-ico">🗺️</span>
+        <span class="nav-lbl">Mapa</span>
+      </button>
+      <button class="nav-item" data-tab="llamada">
+        <span class="nav-ico">📞</span>
+        <span class="nav-lbl">Llamar</span>
+      </button>
+      <button class="nav-item" data-tab="hablar">
+        <span class="nav-ico">🎙️</span>
+        <span class="nav-lbl">Voz</span>
+      </button>
+      <button class="nav-item" data-tab="glosario">
+        <span class="nav-ico">📚</span>
+        <span class="nav-lbl">Glosario</span>
+      </button>
+      <button class="nav-item" data-tab="perfil">
+        <span class="nav-ico">🏆</span>
+        <span class="nav-lbl">Perfil</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Fullscreen Lesson / Call Overlay -->
+  <div id="overlay-screen" class="overlay-screen hidden"></div>
+
+  <!-- Modal Container -->
+  <div id="modal-root" class="modal-root hidden"></div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="toast hidden"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

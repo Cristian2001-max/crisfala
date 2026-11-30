@@ -1,0 +1,1841 @@
+/* CrisFala PWA v4.0 — Portugués de Brasil (Edición Escarlata)
+ * 100% estática para GitHub Pages + iPhone Safari (PWA)
+ * SEGURIDAD: Ninguna API Key está incluida en el código; el usuario la guarda
+ * manualmente en su propio dispositivo (localStorage).
+ */
+
+(() => {
+  "use strict";
+
+  const STORAGE_KEY = "crisfala_progress_v4";
+  const API_KEY_STORAGE = "crisfala_gemini_api_key";
+  const SKILL_STORAGE = "crisfala_professor_skill";
+  const GEMINI_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.0-flash",
+    "gemini-flash-latest"
+  ];
+
+  const LEAGUES = [
+    { name: "Bronce", icon: "🥉", minXp: 0, color: "#CD7F32" },
+    { name: "Plata", icon: "🥈", minXp: 150, color: "#CBD5E1" },
+    { name: "Oro", icon: "🥇", minXp: 400, color: "#F59E0B" },
+    { name: "Rubí", icon: "♦️", minXp: 800, color: "#E63946" },
+    { name: "Escarlata Real", icon: "👑", minXp: 1500, color: "#FF4D6D" }
+  ];
+
+  const CALL_SCENARIOS = [
+    {
+      id: "libre",
+      icono: "☕",
+      titulo: "Conversación Libre (Día a día)",
+      nivel: "Todos los niveles",
+      desc: "Charla relajada sobre tu día, gustos y rutina en portugués natural.",
+      prompt: "Escenario: Llamada amistosa libre sobre el día a día. Saluda con energía brasileña y haz una pregunta fácil."
+    },
+    {
+      id: "padaria",
+      icono: "🥐",
+      titulo: "En una Padaria en São Paulo",
+      nivel: "A1 · Inicial",
+      desc: "Pide café, pão de queijo, jugos y practica números y cortesía.",
+      prompt: "Escenario: Roleplay en una padaria de São Paulo. Tú eres el barista simpático y el estudiante es el cliente."
+    },
+    {
+      id: "rio",
+      icono: "🏖️",
+      titulo: "Viaje y Playa en Río de Janeiro",
+      nivel: "A2 · Viajero",
+      desc: "Pregunta direcciones, transporte, hotel y planes en la playa.",
+      prompt: "Escenario: Roleplay en Río de Janeiro cerca de Copacabana. Eres un local carioca amable ayudando al estudiante."
+    },
+    {
+      id: "trabajo",
+      icono: "💻",
+      titulo: "Reunión de Trabajo y Tecnología",
+      nivel: "B1 · Profesional",
+      desc: "Habla de proyectos, software, IA y entrevistas en portugués corporativo.",
+      prompt: "Escenario: Videollamada profesional amigable con un colega brasileño de tecnología y proyectos."
+    },
+    {
+      id: "falsos_amigos",
+      icono: "🎭",
+      titulo: "Reto de Falsos Amigos y Gírias",
+      nivel: "A2–B1 · Divertido",
+      desc: "Practica evitar trampas del portuñol y usa expresiones 100% brasileñas.",
+      prompt: "Escenario: Juego rápido por llamada sobre falsos amigos (copo, esquisito, escritório) y gírias (beleza, valeu, massa)."
+    },
+    {
+      id: "pronunciacion",
+      icono: "🎤",
+      titulo: "Entrenador de Pronunciación",
+      nivel: "Especial Voz",
+      desc: "El profesor te dicta frases con sonidos nasales (ão, nh, di/ti) para repetir.",
+      prompt: "Escenario: Entrenamiento guiado de pronunciación brasileña. Propón una frase corta con sonidos típicos de Brasil para repetir."
+    }
+  ];
+
+  // ==================== STATE ====================
+  let curriculum = { unidades: [] };
+  let defaultSkillText = "Eres @professor-portugues-br, profesor nativo de Portugués de Brasil.";
+  let progress = loadProgress();
+  let activeTab = "mapa";
+  let expandedUnitId = null;
+  let studioState = { unitIdx: 0, phraseIdx: 0 };
+  let lessonSession = null;
+  let callSession = null;
+  let activeRecognition = null;
+  let audioCtx = null;
+
+  // ==================== PERSISTENCE ====================
+  function todayISO() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function yesterdayISO() {
+    const d = new Date(Date.now() - 86400000);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function defaultProgress() {
+    return {
+      usuario: "Cristian",
+      xp: 0,
+      xpHoy: 0,
+      metaDiaria: 50,
+      fechaXpHoy: todayISO(),
+      rachaDias: 0,
+      ultimaFecha: "",
+      corazones: 5,
+      ultimoHeartTs: Date.now(),
+      leccionesCompletadas: {},
+      erroresFrecuentes: {},
+      totalEjercicios: 0,
+      totalAciertos: 0,
+      pronunciacionesOk: 0,
+      sfxEnabled: true
+    };
+  }
+
+  function loadProgress() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const merged = { ...defaultProgress(), ...JSON.parse(raw) };
+        refreshDailyAndHearts(merged);
+        return merged;
+      }
+    } catch (_) {}
+    return defaultProgress();
+  }
+
+  function saveProgress() {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(progress));
+    } catch (_) {}
+    updateHud();
+  }
+
+  function refreshDailyAndHearts(p = progress) {
+    const today = todayISO();
+    if (p.fechaXpHoy !== today) {
+      p.fechaXpHoy = today;
+      p.xpHoy = 0;
+    }
+    if (p.ultimaFecha && p.ultimaFecha !== today && p.ultimaFecha !== yesterdayISO()) {
+      p.rachaDias = 0;
+    }
+    if (p.corazones < 5) {
+      const gained = Math.floor((Date.now() - (p.ultimoHeartTs || Date.now())) / 600000);
+      if (gained > 0) {
+        p.corazones = Math.min(5, p.corazones + gained);
+        p.ultimoHeartTs = Date.now();
+      }
+    }
+  }
+
+  function addXpAndTouchStreak(amount) {
+    refreshDailyAndHearts();
+    progress.xp += amount;
+    progress.xpHoy += amount;
+    const today = todayISO();
+    if (progress.ultimaFecha !== today) {
+      progress.rachaDias = progress.ultimaFecha === yesterdayISO() ? progress.rachaDias + 1 : 1;
+      progress.ultimaFecha = today;
+    }
+    saveProgress();
+  }
+
+  function getApiKey() {
+    return (localStorage.getItem(API_KEY_STORAGE) || "").trim();
+  }
+
+  function setApiKey(key) {
+    const clean = (key || "").trim();
+    if (clean) localStorage.setItem(API_KEY_STORAGE, clean);
+    else localStorage.removeItem(API_KEY_STORAGE);
+  }
+
+  function getSkillPrompt() {
+    return (localStorage.getItem(SKILL_STORAGE) || defaultSkillText).trim();
+  }
+
+  function setSkillPrompt(text) {
+    const clean = (text || "").trim();
+    if (clean) localStorage.setItem(SKILL_STORAGE, clean);
+  }
+
+  // ==================== AUDIO & SFX (iOS COMPATIBLE) ====================
+  function playSfx(kind) {
+    if (!progress.sfxEnabled) return;
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return;
+      if (!audioCtx) audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const seq = {
+        tap: [[520, 0.04]],
+        match: [[740, 0.07]],
+        correct: [[660, 0.07], [880, 0.12]],
+        wrong: [[300, 0.09], [220, 0.14]],
+        complete: [[523, 0.08], [659, 0.08], [784, 0.08], [1047, 0.18]]
+      }[kind] || [];
+
+      let offset = 0;
+      for (const [freq, dur] of seq) {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(freq, now + offset);
+        gain.gain.setValueAtTime(0.08, now + offset);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + offset);
+        osc.stop(now + offset + dur);
+        offset += dur * 0.9;
+      }
+    } catch (_) {}
+  }
+
+  function pickPortugueseVoice() {
+    if (!("speechSynthesis" in window)) return null;
+    const voices = window.speechSynthesis.getVoices() || [];
+    return (
+      voices.find((v) => /pt[-_]BR/i.test(v.lang) && /luciana|francisca|antonio|felipe|google/i.test(v.name)) ||
+      voices.find((v) => /pt[-_]BR/i.test(v.lang)) ||
+      voices.find((v) => /^pt/i.test(v.lang)) ||
+      null
+    );
+  }
+
+  function speakPt(text, slow = false, onStateChange = null) {
+    const clean = (text || "").trim();
+    if (!clean || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const utter = new SpeechSynthesisUtterance(clean);
+      utter.lang = "pt-BR";
+      utter.rate = slow ? 0.68 : 0.96;
+      const v = pickPortugueseVoice();
+      if (v) utter.voice = v;
+      utter.onstart = () => { if (onStateChange) onStateChange(true); };
+      utter.onend = () => { if (onStateChange) onStateChange(false); };
+      utter.onerror = () => { if (onStateChange) onStateChange(false); };
+      window.speechSynthesis.speak(utter);
+    } catch (_) {}
+  }
+
+  // ==================== MICROPHONE (iOS SAFARI & CHROME) ====================
+  function supportsSpeechRecognition() {
+    return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
+  }
+
+  function stopRecognition() {
+    if (activeRecognition) {
+      try { activeRecognition.stop(); } catch (_) {}
+      activeRecognition = null;
+    }
+  }
+
+  function startPtRecognition({ onInterim, onFinal, onError }) {
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if (!SR) {
+      onError("Tu navegador no soporta reconocimiento de voz directo. Usa Safari en iPhone o escribe tu respuesta.");
+      return null;
+    }
+    stopRecognition();
+    const rec = new SR();
+    rec.lang = "pt-BR";
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.continuous = false;
+
+    let finalTranscript = "";
+    let delivered = false;
+
+    rec.onresult = (ev) => {
+      let interim = "";
+      for (let i = ev.resultIndex; i < ev.results.length; i++) {
+        const t = ev.results[i][0].transcript;
+        if (ev.results[i].isFinal) finalTranscript += t + " ";
+        else interim += t;
+      }
+      if (onInterim) onInterim((finalTranscript + interim).trim());
+    };
+
+    rec.onerror = (ev) => {
+      if (delivered) return;
+      delivered = true;
+      activeRecognition = null;
+      const map = {
+        "not-allowed": "Permiso de micrófono denegado. Actívalo en Ajustes de Safari.",
+        "no-speech": "No escuché voz. Acércate al micrófono e intenta de nuevo.",
+        "audio-capture": "No se detectó micrófono disponible."
+      };
+      onError(map[ev.error] || `Error de micrófono (${ev.error}).`);
+    };
+
+    rec.onend = () => {
+      activeRecognition = null;
+      if (delivered) return;
+      delivered = true;
+      const out = finalTranscript.trim();
+      if (out) onFinal(out);
+      else onError("No se escuchó ninguna palabra. Intenta hablar un poco más claro.");
+    };
+
+    activeRecognition = rec;
+    try {
+      rec.start();
+      return rec;
+    } catch (e) {
+      activeRecognition = null;
+      onError("No se pudo iniciar el micrófono.");
+      return null;
+    }
+  }
+
+  // ==================== TEXT & PRONUNCIATION SCORING ====================
+  function stripAccents(str) {
+    return (str || "").normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+  }
+
+  function normPt(str, keepAccents = false) {
+    let s = (str || "").toLowerCase().trim();
+    if (!keepAccents) s = stripAccents(s);
+    return s.replace(/[¿?¡!.,;:()"'«»\-]+/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  function levenshteinSim(a, b) {
+    if (a === b) return 1;
+    if (!a.length || !b.length) return 0;
+    const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+    for (let i = 0; i <= a.length; i++) dp[i][0] = i;
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+      }
+    }
+    return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
+  }
+
+  function evaluateTextAnswer(userText, ex) {
+    const expected = String(ex.respuesta_correcta || "");
+    const accepted = [expected, ...(ex.respuestas_aceptadas || [])];
+    const uExact = normPt(userText, true);
+    const uPlain = normPt(userText, false);
+    if (!uPlain) return { ok: false, accentWarn: false };
+    for (const t of accepted) {
+      if (uExact === normPt(t, true)) return { ok: true, accentWarn: false };
+    }
+    for (const t of accepted) {
+      if (uPlain === normPt(t, false)) {
+        return { ok: true, accentWarn: normPt(expected, true) !== normPt(expected, false) };
+      }
+    }
+    return { ok: false, accentWarn: false };
+  }
+
+  function scorePronunciation(expected, spoken) {
+    const expWordsDisp = (expected || "").trim().split(/\s+/).filter(Boolean);
+    const spkWords = normPt(spoken, false).split(" ").filter(Boolean);
+    if (!expWordsDisp.length || !spkWords.length) {
+      return { score: 0, passed: false, transcript: spoken, wordResults: expWordsDisp.map((w) => [w, false]) };
+    }
+    let matched = 0;
+    const wordResults = expWordsDisp.map((orig) => {
+      const nw = normPt(orig, false);
+      let best = 0;
+      for (const sw of spkWords) best = Math.max(best, levenshteinSim(nw, sw));
+      const ok = best >= 0.72;
+      if (ok) matched++;
+      return [orig, ok];
+    });
+    const wordRatio = matched / expWordsDisp.length;
+    const fullSim = levenshteinSim(normPt(expected, false), normPt(spoken, false));
+    const score = Math.min(100, Math.max(0, Math.round(100 * (0.55 * wordRatio + 0.45 * fullSim))));
+    return { score, passed: score >= 68, transcript: spoken.trim(), wordResults };
+  }
+
+  // ==================== MASCOT SVG (TECKEL MINIATURA CAMISA BRASIL #10) ====================
+  function renderMascotSVG(size = 86, state = "idle", idAttr = "") {
+    return `
+      <span class="mascot-wrap" style="width:${size}px;height:${size}px">
+        <svg ${idAttr ? `id="${idAttr}"` : ""} class="mascot-svg state-${state}" viewBox="0 0 128 128" width="${size}" height="${size}" aria-label="Cris teckel con camisa de Brasil">
+          <circle cx="64" cy="70" r="52" fill="${state === "happy" || state === "celebrate" ? "#102E1C" : "#28131A"}" />
+          <ellipse cx="62" cy="110" rx="40" ry="5" fill="#080A0E" />
+          <g class="teckel-body">
+            <!-- Colita -->
+            <g class="teckel-tail">
+              <path d="M96 76 Q106 67 112 58" stroke="#3D1E10" stroke-width="7" stroke-linecap="round" fill="none" />
+              <path d="M100 72 Q107 65 112 58" stroke="#E3A05B" stroke-width="2.5" stroke-linecap="round" fill="none" />
+            </g>
+            <!-- Patita trasera -->
+            <ellipse cx="90" cy="95" rx="8" ry="8" fill="#E3A05B" stroke="#3D1E10" stroke-width="1.5" />
+            <!-- Cuerpo salchicha -->
+            <ellipse cx="72" cy="83" rx="30" ry="16" fill="#542A17" stroke="#7A4024" stroke-width="1.8" />
+            <!-- Camisa de Brasil Amarelinha -->
+            <ellipse cx="69" cy="82.5" rx="26" ry="15.5" fill="#FFDF00" stroke="#EAB308" stroke-width="1.8" />
+            <path d="M89 72 Q97 82 89 93" stroke="#009C3B" stroke-width="4.5" stroke-linecap="round" fill="none" />
+            <line x1="54" y1="72" x2="86" y2="72" stroke="#009C3B" stroke-width="2.5" stroke-linecap="round" />
+            <!-- Escudo mini Brasil -->
+            <polygon points="56,77 62,82 56,87 50,82" fill="#009C3B" stroke="#FFFFFF" stroke-width="0.9" />
+            <circle cx="56" cy="82" r="2.6" fill="#002776" />
+            <!-- Número 10 -->
+            <text x="75" y="87" text-anchor="middle" fill="#009C3B" font-size="13" font-weight="900" font-family="sans-serif">10</text>
+            <!-- Patitas delanteras -->
+            <ellipse cx="53" cy="96" rx="7" ry="7.5" fill="#F4BE7E" stroke="#3D1E10" stroke-width="1.5" />
+            <ellipse cx="66" cy="96" rx="7" ry="7.5" fill="#F4BE7E" stroke="#3D1E10" stroke-width="1.5" />
+            <path d="M59 91 Q66 96 73 91" fill="#FFDF00" stroke="#009C3B" stroke-width="2" />
+            <!-- Cuello verde camisa -->
+            <line x1="44" y1="74" x2="66" y2="76" stroke="#009C3B" stroke-width="8" stroke-linecap="round" />
+            <line x1="46" y1="75" x2="64" y2="77" stroke="#FFDF00" stroke-width="2.5" stroke-linecap="round" />
+            <!-- Oreja trasera -->
+            <g class="teckel-ears">
+              <ellipse cx="69" cy="60" rx="10" ry="17" fill="#3D1E10" stroke="#7A4024" stroke-width="1.5" />
+            </g>
+            <!-- Cabeza -->
+            <ellipse cx="52" cy="57" rx="22" ry="21" fill="#542A17" stroke="#7A4024" stroke-width="2" />
+            <!-- Oreja delantera -->
+            <g class="teckel-ears">
+              <ellipse cx="34" cy="61" rx="9.5" ry="17.5" fill="#3D1E10" stroke="#7A4024" stroke-width="1.5" />
+            </g>
+            <!-- Mejillas + Hocico -->
+            <ellipse cx="50" cy="67" rx="14" ry="8.5" fill="#E3A05B" />
+            <ellipse cx="38" cy="63" rx="14.5" ry="9.5" fill="#F4BE7E" stroke="#3D1E10" stroke-width="1.4" />
+            <!-- Nariz brillante -->
+            <ellipse cx="26" cy="60" rx="5.5" ry="4.3" fill="#111827" />
+            <circle cx="24.5" cy="58.8" r="1.4" fill="#FFFFFF" />
+            <!-- Boca cerrada / abierta -->
+            <path class="mouth-closed" d="M31 65 Q36 70 43 66" stroke="#3D1E10" stroke-width="2" stroke-linecap="round" fill="none" />
+            <g class="mouth-open">
+              <ellipse cx="37" cy="68" rx="5.5" ry="4.5" fill="#7F1D1D" />
+              <ellipse cx="37" cy="69.5" rx="3.8" ry="3.4" fill="#FB7185" />
+            </g>
+            <!-- Cejitas caramelo clásicas -->
+            <ellipse cx="42" cy="46" rx="3.8" ry="2.2" fill="#F4BE7E" />
+            <ellipse cx="58" cy="46" rx="3.8" ry="2.2" fill="#F4BE7E" />
+            <!-- Ojos -->
+            <circle cx="42" cy="53" r="5.8" fill="#0F172A" />
+            <circle cx="40.3" cy="51.2" r="2.1" fill="#FFFFFF" />
+            <circle cx="43.8" cy="54.8" r="1" fill="#FFFFFF" />
+            <circle cx="58" cy="53" r="5.8" fill="#0F172A" />
+            <circle cx="56.3" cy="51.2" r="2.1" fill="#FFFFFF" />
+            <circle cx="59.8" cy="54.8" r="1" fill="#FFFFFF" />
+            <!-- Ondas de voz Brasil -->
+            <g class="sound-waves">
+              <path d="M16 52 Q10 60 16 68" stroke="#FFDF00" stroke-width="2.5" stroke-linecap="round" fill="none" />
+              <path d="M10 47 Q2 60 10 73" stroke="#009C3B" stroke-width="2.5" stroke-linecap="round" fill="none" />
+            </g>
+          </g>
+        </svg>
+      </span>`;
+  }
+
+  function setMascotState(elId, state) {
+    const svg = document.getElementById(elId);
+    if (!svg) return;
+    svg.classList.remove("state-idle", "state-speaking", "state-happy", "state-sad", "state-celebrate");
+    svg.classList.add(`state-${state}`);
+  }
+
+  // ==================== HELPERS ====================
+  function escHtml(s) {
+    return String(s || "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById("toast");
+    el.textContent = msg;
+    el.classList.remove("hidden");
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.add("hidden"), 2400);
+  }
+
+  function allLessonsFlat() {
+    const out = [];
+    for (const u of curriculum.unidades || []) {
+      for (const l of u.lecciones || []) out.push({ unit: u, lesson: l });
+    }
+    return out;
+  }
+
+  function nextUnlockedLessonId() {
+    const flat = allLessonsFlat();
+    for (const item of flat) {
+      if (!progress.leccionesCompletadas[item.lesson.id]) return item.lesson.id;
+    }
+    return flat.length ? flat[flat.length - 1].lesson.id : "";
+  }
+
+  function currentLeague() {
+    let cur = LEAGUES[0];
+    for (const l of LEAGUES) if (progress.xp >= l.minXp) cur = l;
+    return cur;
+  }
+
+  function updateHud() {
+    refreshDailyAndHearts();
+    document.getElementById("hud-streak").textContent = `🔥 ${progress.rachaDias}`;
+    document.getElementById("hud-xp").textContent = `⚡ ${progress.xp}`;
+    document.getElementById("hud-hearts").textContent = `❤️ ${progress.corazones}`;
+  }
+
+  // ==================== NAVIGATION ====================
+  function showTab(tab) {
+    stopRecognition();
+    activeTab = tab;
+    document.querySelectorAll(".nav-item").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === tab);
+    });
+    const main = document.getElementById("main-view");
+    main.scrollTop = 0;
+    if (tab === "mapa") renderMapView(main);
+    else if (tab === "llamada") renderCallLobby(main);
+    else if (tab === "hablar") renderVoiceStudio(main);
+    else if (tab === "glosario") renderGlossaryView(main);
+    else if (tab === "perfil") renderProfileView(main);
+  }
+
+  // ==================== TAB 1: MAPA (10 UNIDADES · 90 NIVELES) ====================
+  function renderMapView(container) {
+    const units = curriculum.unidades || [];
+    const flat = allLessonsFlat();
+    const nextId = nextUnlockedLessonId();
+    const nextObj = flat.find((x) => x.lesson.id === nextId)?.lesson || flat[0]?.lesson;
+    const doneCount = Object.keys(progress.leccionesCompletadas).length;
+    const pct = Math.round((100 * doneCount) / Math.max(1, flat.length));
+
+    if (!expandedUnitId && units.length) {
+      const owner = units.find((u) => u.lecciones.some((l) => l.id === nextId));
+      expandedUnitId = owner ? owner.id : units[0].id;
+    }
+
+    let html = `
+      <section class="card hero-card">
+        <div class="hero-top">
+          ${renderMascotSVG(86, "idle", "hero-mascot")}
+          <div style="flex:1">
+            <h2 class="hero-title">¡Olá, ${escHtml(progress.usuario)}! 🇧🇷</h2>
+            <p class="hero-sub">Progreso: <strong>${doneCount}/${flat.length} niveles</strong> (${pct}%) · Meta hoy: ${progress.xpHoy}/${progress.metaDiaria} XP</p>
+            <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
+          </div>
+        </div>
+        <div class="hero-actions">
+          <button id="btn-hero-start" class="btn-3d">▶ CONTINUAR: ${escHtml(nextObj ? nextObj.titulo.toUpperCase() : "NIVEL 1")}</button>
+          <button id="btn-hero-call" class="btn-3d green">📞</button>
+        </div>
+      </section>
+
+      <div class="unit-strip">
+        ${units.map((u) => {
+          const d = u.lecciones.filter((l) => progress.leccionesCompletadas[l.id]).length;
+          const act = u.id === expandedUnitId;
+          return `<button class="unit-chip ${act ? "active" : ""}" data-uid="${u.id}" style="${act ? `background:${u.color}` : ""}">
+            ${u.icono} U${u.numero} (${d}/${u.lecciones.length})
+          </button>`;
+        }).join("")}
+      </div>
+    `;
+
+    const offsets = [-64, -18, 64, 18, -64, -18, 64, 18, -42, 0];
+
+    for (const u of units) {
+      const doneU = u.lecciones.filter((l) => progress.leccionesCompletadas[l.id]).length;
+      const isExp = u.id === expandedUnitId;
+      const pctU = Math.round((100 * doneU) / Math.max(1, u.lecciones.length));
+
+      html += `
+        <div class="unit-banner" style="background:${u.color}">
+          <div class="unit-banner-top">
+            <div>
+              <h3>${u.icono} UNIDAD ${u.numero} · ${escHtml(u.titulo)} <span class="unit-lvl-badge">${escHtml(u.nivel || "")}</span></h3>
+              <p>${escHtml(u.descripcion)}</p>
+            </div>
+            <button class="unit-toggle-btn" data-toggle-uid="${u.id}">
+              ${isExp ? "▲ Abierta" : `▼ ${u.lecciones.length} niveles`}
+            </button>
+          </div>
+          <div class="unit-mini-bar"><div style="width:${pctU}%"></div></div>
+        </div>
+      `;
+
+      if (isExp) {
+        html += `<div class="path-container">`;
+        u.lecciones.forEach((l, idx) => {
+          const isDone = Boolean(progress.leccionesCompletadas[l.id]);
+          const isNext = l.id === nextId;
+          const ox = idx === u.lecciones.length - 1 ? 0 : offsets[idx % offsets.length];
+          const cls = isDone ? "done-node" : (isNext ? "active-node" : "");
+          const ico = (isDone || isNext) ? l.icono : "🔒";
+          const sub = isDone
+            ? `⭐ ${progress.leccionesCompletadas[l.id].bestAccuracy}% · +${l.xp_recompensa} XP`
+            : `${l.ejercicios.length} ejercicios · 🎙️ Voz`;
+          html += `
+            <div class="path-node-row">
+              <div class="node-cluster" style="transform:translateX(${ox}px)">
+                ${isNext ? `<div class="start-pill">★ EMPEZAR</div>` : ""}
+                <button class="node-btn ${cls}" data-lesson-id="${l.id}">
+                  <span class="node-ico">${ico}</span>
+                  <span class="node-num">${isDone ? "✓" : `N${l.numero}`}</span>
+                </button>
+                <div class="node-label">
+                  <div class="node-title">${l.numero}. ${escHtml(l.titulo)}</div>
+                  <div class="node-meta">${sub}</div>
+                </div>
+              </div>
+            </div>
+          `;
+        });
+        html += `</div>`;
+      }
+    }
+
+    container.innerHTML = html;
+
+    document.getElementById("btn-hero-start")?.addEventListener("click", () => {
+      if (nextObj) startLesson(nextObj);
+    });
+    document.getElementById("btn-hero-call")?.addEventListener("click", () => showTab("llamada"));
+    container.querySelectorAll("[data-uid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        expandedUnitId = btn.dataset.uid;
+        renderMapView(container);
+      });
+    });
+    container.querySelectorAll("[data-toggle-uid]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const uid = btn.dataset.toggleUid;
+        expandedUnitId = expandedUnitId === uid ? null : uid;
+        renderMapView(container);
+      });
+    });
+    container.querySelectorAll("[data-lesson-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const found = flat.find((x) => x.lesson.id === btn.dataset.lessonId);
+        if (found) startLesson(found.lesson);
+      });
+    });
+  }
+
+  // ==================== TAB 2: LLAMADA LIVE (@professor-portugues-br) ====================
+  function renderCallLobby(container) {
+    const hasKey = Boolean(getApiKey());
+    container.innerHTML = `
+      <section class="card hero-card" style="border-color:#166534">
+        <div class="hero-top">
+          ${renderMascotSVG(84, "idle", "call-lobby-mascot")}
+          <div style="flex:1">
+            <div style="font-size:11px;font-weight:900;color:#22C55E;margin-bottom:4px">● EN LÍNEA · @professor-portugues-br</div>
+            <h2 class="hero-title">Llamada en Vivo en Portugués</h2>
+            <p class="hero-sub">Conversa por micrófono o texto y recibe correcciones de acento y portuñol en tiempo real.</p>
+          </div>
+        </div>
+        ${!hasKey ? `
+          <div style="margin-top:12px;padding:10px 12px;border-radius:12px;background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.35);font-size:12px;color:#FDE68A">
+            🔑 Falta tu <strong>Gemini API Key</strong>. Agrégala una sola vez; se guarda de forma privada solo en tu iPhone.
+            <div style="margin-top:8px"><button id="btn-lobby-key" class="btn-ghost" style="border-color:#F59E0B;color:#FDE68A">Configurar API Key ahora</button></div>
+          </div>
+        ` : ""}
+        <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px">
+          <button id="btn-quick-call" class="btn-3d green">📞 LLAMAR AHORA (LIBRE)</button>
+          <button id="btn-edit-skill" class="btn-3d slate" title="Editar Skill">⚙️</button>
+        </div>
+      </section>
+
+      <h3 style="margin:6px 4px 10px;font-size:15px">🎬 Elige un escenario</h3>
+      <div class="scenario-grid">
+        ${CALL_SCENARIOS.map((s) => `
+          <div class="card" style="margin-bottom:0">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+              <strong>${s.icono} ${escHtml(s.titulo)}</strong>
+              <span style="font-size:10px;font-weight:800;color:var(--scarlet-glow);background:var(--bg-surface);padding:3px 8px;border-radius:8px">${escHtml(s.nivel)}</span>
+            </div>
+            <p style="margin:6px 0 12px;font-size:12px;color:var(--text-sec)">${escHtml(s.desc)}</p>
+            <button class="btn-3d slate full" data-scenario-id="${s.id}">📞 Iniciar llamada aquí</button>
+          </div>
+        `).join("")}
+      </div>
+    `;
+
+    document.getElementById("btn-lobby-key")?.addEventListener("click", () => showTab("perfil"));
+    document.getElementById("btn-edit-skill")?.addEventListener("click", openSkillEditorModal);
+    document.getElementById("btn-quick-call")?.addEventListener("click", () => startLiveCall(CALL_SCENARIOS[0]));
+    container.querySelectorAll("[data-scenario-id]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const scen = CALL_SCENARIOS.find((x) => x.id === btn.dataset.scenarioId);
+        if (scen) startLiveCall(scen);
+      });
+    });
+  }
+
+  function openSkillEditorModal() {
+    const root = document.getElementById("modal-root");
+    root.classList.remove("hidden");
+    root.innerHTML = `
+      <div class="modal-box">
+        <h3 style="margin:0 0 6px">🧠 Skill @professor-portugues-br</h3>
+        <p style="margin:0 0 12px;font-size:12px;color:var(--text-sec)">Pega aquí las instrucciones de tu Gem/Skill de Gemini. Se guardan localmente en tu iPhone.</p>
+        <textarea id="skill-textarea" style="width:100%;height:220px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px;font-size:13px">${escHtml(getSkillPrompt())}</textarea>
+        <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px">
+          <button id="skill-cancel" class="btn-ghost">Cancelar</button>
+          <button id="skill-save" class="btn-3d">💾 Guardar Skill</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("skill-cancel").onclick = () => root.classList.add("hidden");
+    document.getElementById("skill-save").onclick = () => {
+      setSkillPrompt(document.getElementById("skill-textarea").value);
+      root.classList.add("hidden");
+      showToast("✅ Skill @professor-portugues-br guardada");
+    };
+  }
+
+  async function callGeminiProfessor(historyContents, systemInstruction) {
+    const key = getApiKey();
+    if (!key) {
+      return {
+        habla_pt: "Oi! Antes de conversar, adicione sua Gemini API Key na aba Perfil do seu iPhone.",
+        traduccion_es: "¡Hola! Antes de conversar, agrega tu Gemini API Key en la pestaña Perfil de tu iPhone.",
+        correccion: "Ve a 🏆 Perfil → Clave API de Gemini y pégala (se guarda solo en tu teléfono).",
+        sugerencia_pt: "Tudo bem, vou configurar agora!"
+      };
+    }
+
+    for (const model of GEMINI_MODELS) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            systemInstruction: { parts: [{ text: systemInstruction }] },
+            contents: historyContents,
+            generationConfig: {
+              temperature: 0.65,
+              maxOutputTokens: 360,
+              responseMimeType: "application/json"
+            }
+          })
+        });
+        if (resp.status === 401 || resp.status === 403) {
+          throw new Error("API Key inválida o sin permisos.");
+        }
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const raw = data?.candidates?.[0]?.content?.parts?.[0]?.text || "";
+        if (raw) return parseProfessorJson(raw);
+      } catch (err) {
+        if (String(err.message).includes("inválida")) {
+          return {
+            habla_pt: "Ops! A sua chave da API Gemini parece inválida. Verifique na aba Perfil.",
+            traduccion_es: "¡Ups! Tu clave de Gemini parece inválida. Verifícala en la pestaña Perfil.",
+            correccion: "Revisa que copiaste tu API Key sin espacios extra.",
+            sugerencia_pt: "Vou verificar agora!"
+          };
+        }
+      }
+    }
+
+    return {
+      habla_pt: "Desculpa, tive um pequeno problema de conexão agora. Pode repetir sua frase?",
+      traduccion_es: "Disculpa, tuve un pequeño problema de conexión ahora. ¿Puedes repetir tu frase?",
+      correccion: "Comprueba tu conexión a internet e intenta enviar de nuevo.",
+      sugerencia_pt: "Oi professor, tudo bem?"
+    };
+  }
+
+  function parseProfessorJson(raw) {
+    let txt = (raw || "").trim();
+    const m = txt.match(/\{[\s\S]*\}/);
+    if (m) txt = m[0];
+    try {
+      const obj = JSON.parse(txt);
+      return {
+        habla_pt: String(obj.habla_pt || "").trim(),
+        traduccion_es: String(obj.traduccion_es || "").trim(),
+        correccion: String(obj.correccion || "").trim(),
+        sugerencia_pt: String(obj.sugerencia_pt || "").trim()
+      };
+    } catch (_) {
+      return {
+        habla_pt: txt.replace(/[*#`]/g, "").trim() || "Oi! Tudo bem? Vamos praticar português!",
+        traduccion_es: "",
+        correccion: "",
+        sugerencia_pt: "Tudo bem, obrigado!"
+      };
+    }
+  }
+
+  function startLiveCall(scenario) {
+    if (!getApiKey()) {
+      showToast("🔑 Primero pega tu Gemini API Key en Perfil");
+      showTab("perfil");
+      return;
+    }
+
+    const sysPrompt =
+      `${getSkillPrompt()}\n\nEstudiante: ${progress.usuario}.\n${scenario.prompt}\n\n` +
+      `RESPONDE SIEMPRE EN JSON VÁLIDO CON ESTAS 4 CLAVES:\n` +
+      `{"habla_pt":"1-3 frases cortas habladas en portugués de Brasil natural sin emojis","traduccion_es":"traducción al español","correccion":"corrección breve y amable en español si hubo portuñol/error o cadena vacía","sugerencia_pt":"frase corta sugerida en portugués para que el estudiante responda"}`;
+
+    callSession = {
+      scenario,
+      sysPrompt,
+      contents: [],
+      messages: [],
+      corrections: [],
+      lastSuggestion: "",
+      showSubtitles: true,
+      slow: false,
+      busy: true,
+      recording: false,
+      turns: 0,
+      xp: 0,
+      startTs: Date.now(),
+      timerId: null
+    };
+
+    const ov = document.getElementById("overlay-screen");
+    ov.classList.remove("hidden");
+    ov.innerHTML = `
+      <div class="call-top-bar">
+        <span id="call-timer" class="call-live-dot">🟢 EN LLAMADA · 00:00</span>
+        <div style="display:flex;gap:6px">
+          <button id="call-btn-sub" class="btn-ghost" style="padding:5px 9px;font-size:11px">💬 ES: ON</button>
+          <button id="call-btn-spd" class="btn-ghost" style="padding:5px 9px;font-size:11px">🐇 Normal</button>
+        </div>
+      </div>
+
+      <div class="call-stage-mini">
+        ${renderMascotSVG(68, "idle", "call-live-mascot")}
+        <div style="flex:1">
+          <div style="font-weight:800;font-size:14px">${scenario.icono} @professor-portugues-br</div>
+          <div id="call-status" style="font-size:12px;color:var(--cyan);font-weight:700;margin-top:2px">📞 Conectando llamada...</div>
+          <div id="call-wave" class="wave-box processing" style="height:26px;margin:4px 0 0;justify-content:flex-start">
+            ${Array.from({ length: 12 }, (_, i) => `<span class="wave-bar" style="animation-delay:${i * 0.06}s"></span>`).join("")}
+          </div>
+        </div>
+      </div>
+
+      <div id="call-coach" class="coach-banner">💡 Escucha al profesor y pulsa 🎙️ para responder hablando en portugués.</div>
+      <div id="call-chat" class="call-chat"></div>
+
+      <div class="call-input-bar">
+        <input id="call-text-in" class="pt-input" style="padding:10px 12px;font-size:14px" placeholder="O escribe en portugués..." />
+        <button id="call-text-send" class="btn-3d" style="padding:10px 14px;font-size:13px">Enviar</button>
+      </div>
+
+      <div class="call-dock">
+        <button id="call-hint" class="btn-ghost">💡 Pista</button>
+        <button id="call-mic" class="btn-3d" style="flex:1" disabled>🎙️ PULSAR PARA HABLAR</button>
+        <button id="call-hangup" class="btn-3d red-dark" style="padding:13px 14px">📵</button>
+      </div>
+    `;
+
+    callSession.timerId = setInterval(() => {
+      if (!callSession) return;
+      const el = document.getElementById("call-timer");
+      if (!el) return;
+      const s = Math.floor((Date.now() - callSession.startTs) / 1000);
+      el.textContent = `🟢 EN LLAMADA · ${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+    }, 1000);
+
+    document.getElementById("call-btn-sub").onclick = () => {
+      callSession.showSubtitles = !callSession.showSubtitles;
+      document.getElementById("call-btn-sub").textContent = `💬 ES: ${callSession.showSubtitles ? "ON" : "OFF"}`;
+      renderCallMessages();
+    };
+    document.getElementById("call-btn-spd").onclick = () => {
+      callSession.slow = !callSession.slow;
+      document.getElementById("call-btn-spd").textContent = callSession.slow ? "🐢 Lento" : "🐇 Normal";
+    };
+    document.getElementById("call-hint").onclick = () => {
+      if (!callSession.lastSuggestion) return;
+      document.getElementById("call-coach").textContent = `💡 Sugerencia: «${callSession.lastSuggestion}»`;
+      speakPt(callSession.lastSuggestion, true);
+    };
+    document.getElementById("call-text-send").onclick = () => sendCallText();
+    document.getElementById("call-text-in").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") sendCallText();
+    });
+    document.getElementById("call-mic").onclick = () => toggleCallMic();
+    document.getElementById("call-hangup").onclick = () => hangUpCall();
+
+    // Primer saludo del profesor
+    const initHistory = [{ role: "user", parts: [{ text: "Inicia la llamada saludando según el escenario." }] }];
+    callGeminiProfessor(initHistory, sysPrompt).then((reply) => {
+      if (!callSession) return;
+      callSession.contents.push({ role: "model", parts: [{ text: JSON.stringify(reply) }] });
+      applyProfessorReply(reply, true);
+    });
+  }
+
+  function renderCallMessages() {
+    const box = document.getElementById("call-chat");
+    if (!box || !callSession) return;
+    box.innerHTML = callSession.messages.map((m, idx) => `
+      <div class="bubble ${m.role}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
+          <span style="font-size:10px;font-weight:900;color:${m.role === "prof" ? "#22C55E" : "#FF4D6D"}">
+            ${m.role === "prof" ? "🇧🇷 @professor-portugues-br" : "🎙️ Tú"}
+          </span>
+          ${m.role === "prof" ? `
+            <span style="display:flex;gap:4px">
+              <button class="btn-ghost" data-rep="${idx}" style="padding:2px 6px;font-size:11px">🔊</button>
+              <button class="btn-ghost" data-slow="${idx}" style="padding:2px 6px;font-size:11px">🐢</button>
+            </span>
+          ` : ""}
+        </div>
+        <div><strong>${escHtml(m.pt)}</strong></div>
+        ${m.role === "prof" && m.es && callSession.showSubtitles ? `<div class="bubble-es">🇪🇸 ${escHtml(m.es)}</div>` : ""}
+      </div>
+    `).join("");
+
+    box.querySelectorAll("[data-rep]").forEach((b) => {
+      b.onclick = () => speakPt(callSession.messages[Number(b.dataset.rep)].pt, false);
+    });
+    box.querySelectorAll("[data-slow]").forEach((b) => {
+      b.onclick = () => speakPt(callSession.messages[Number(b.dataset.slow)].pt, true);
+    });
+    box.scrollTop = box.scrollHeight;
+  }
+
+  function applyProfessorReply(reply, isGreeting = false) {
+    if (!callSession) return;
+    callSession.busy = false;
+    callSession.lastSuggestion = reply.sugerencia_pt || "";
+    callSession.messages.push({ role: "prof", pt: reply.habla_pt, es: reply.traduccion_es });
+    renderCallMessages();
+
+    const wave = document.getElementById("call-wave");
+    const st = document.getElementById("call-status");
+    const mic = document.getElementById("call-mic");
+    const coach = document.getElementById("call-coach");
+
+    wave.className = "wave-box";
+    st.textContent = "🔊 Professor hablando · Tu turno al terminar";
+    st.style.color = "var(--success)";
+    mic.disabled = false;
+    mic.textContent = "🎙️ PULSAR PARA HABLAR";
+
+    if (reply.correccion) {
+      callSession.corrections.push(reply.correccion);
+      coach.textContent = `💡 Coach: ${reply.correccion}`;
+    } else if (isGreeting && callSession.lastSuggestion) {
+      coach.textContent = `💡 Sugerencia para responder: «${callSession.lastSuggestion}»`;
+    }
+
+    speakPt(reply.habla_pt, callSession.slow, (speaking) => {
+      setMascotState("call-live-mascot", speaking ? "speaking" : "idle");
+    });
+  }
+
+  function toggleCallMic() {
+    if (!callSession || callSession.busy) return;
+    const mic = document.getElementById("call-mic");
+    const wave = document.getElementById("call-wave");
+    const st = document.getElementById("call-status");
+
+    if (callSession.recording) {
+      stopRecognition();
+      callSession.recording = false;
+      return;
+    }
+
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    callSession.recording = true;
+    wave.className = "wave-box recording";
+    st.textContent = "🎙️ Te escucho... habla en portugués";
+    st.style.color = "var(--scarlet-glow)";
+    mic.textContent = "⏹️ DETENER Y ENVIAR";
+
+    startPtRecognition({
+      onInterim: (txt) => {
+        if (st) st.textContent = `🎙️ «${txt}»`;
+      },
+      onFinal: (spoken) => {
+        if (!callSession) return;
+        callSession.recording = false;
+        submitCallTurn(spoken);
+      },
+      onError: (msg) => {
+        if (!callSession) return;
+        callSession.recording = false;
+        wave.className = "wave-box error";
+        st.textContent = `⚠️ ${msg}`;
+        st.style.color = "var(--error)";
+        mic.textContent = "🎙️ PULSAR PARA HABLAR";
+      }
+    });
+  }
+
+  function sendCallText() {
+    if (!callSession || callSession.busy) return;
+    const inp = document.getElementById("call-text-in");
+    const val = inp.value.trim();
+    if (!val) return;
+    inp.value = "";
+    submitCallTurn(val);
+  }
+
+  function submitCallTurn(text) {
+    if (!callSession) return;
+    callSession.busy = true;
+    callSession.turns += 1;
+    callSession.xp += 15;
+    progress.pronunciacionesOk += 1;
+    addXpAndTouchStreak(15);
+
+    callSession.messages.push({ role: "user", pt: text });
+    callSession.contents.push({ role: "user", parts: [{ text }] });
+    if (callSession.contents.length > 16) {
+      callSession.contents = callSession.contents.slice(-16);
+    }
+    renderCallMessages();
+
+    const mic = document.getElementById("call-mic");
+    const wave = document.getElementById("call-wave");
+    const st = document.getElementById("call-status");
+    mic.disabled = true;
+    mic.textContent = "🧠 PENSANDO...";
+    wave.className = "wave-box processing";
+    st.textContent = "🧠 @professor-portugues-br respondiendo...";
+    st.style.color = "var(--cyan)";
+
+    callGeminiProfessor(callSession.contents, callSession.sysPrompt).then((reply) => {
+      if (!callSession) return;
+      callSession.contents.push({ role: "model", parts: [{ text: JSON.stringify(reply) }] });
+      applyProfessorReply(reply);
+    });
+  }
+
+  function hangUpCall() {
+    stopRecognition();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    if (!callSession) return;
+    clearInterval(callSession.timerId);
+    const snap = { ...callSession };
+    callSession = null;
+    playSfx(snap.turns > 0 ? "complete" : "tap");
+
+    const secs = Math.max(1, Math.floor((Date.now() - snap.startTs) / 1000));
+    const ov = document.getElementById("overlay-screen");
+    ov.innerHTML = `
+      <div style="flex:1;overflow-y:auto;padding:28px 20px;text-align:center">
+        ${renderMascotSVG(124, snap.turns > 0 ? "celebrate" : "idle")}
+        <h2 style="color:var(--gold);margin:10px 0 4px">📞 Llamada Finalizada</h2>
+        <p style="color:var(--text-sec);font-size:13px;margin:0 0 18px">${escHtml(snap.scenario.titulo)} · @professor-portugues-br</p>
+        <div class="stats-grid">
+          <div class="stat-tile"><div class="stat-lbl">DURACIÓN</div><div class="stat-val" style="color:var(--gold)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
+          <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${snap.xp} XP</div></div>
+        </div>
+        ${snap.corrections.length ? `
+          <div class="card" style="text-align:left">
+            <strong style="color:var(--gold);font-size:13px">📝 Notas del Profesor:</strong>
+            <ul style="padding-left:18px;margin:8px 0 0;font-size:12px;color:var(--text-sec);line-height:1.5">
+              ${snap.corrections.slice(-6).map((c) => `<li>${escHtml(c)}</li>`).join("")}
+            </ul>
+          </div>
+        ` : ""}
+        <button id="call-close-summary" class="btn-3d full" style="margin-top:12px">VOLVER A CRISFALA</button>
+      </div>
+    `;
+    document.getElementById("call-close-summary").onclick = () => {
+      ov.classList.add("hidden");
+      showTab("llamada");
+    };
+  }
+
+  // ==================== TAB 3: ESTUDIO DE PRONUNCIACIÓN ====================
+  function speakingPhrases(unitIdx) {
+    const units = curriculum.unidades || [];
+    const target = unitIdx === 0 ? units : [units[unitIdx - 1]].filter(Boolean);
+    const out = [];
+    const seen = new Set();
+    for (const u of target) {
+      for (const l of u.lecciones) {
+        for (const ex of l.ejercicios) {
+          if (ex.tipo !== "hablar") continue;
+          const pt = (ex.audio_pt || "").trim();
+          if (!pt || seen.has(pt.toLowerCase())) continue;
+          seen.add(pt.toLowerCase());
+          out.push({
+            pt,
+            es: ex.traduccion || "",
+            fon: ex.fonetica || "",
+            tip: ex.tip_cultural || "",
+            unit: `U${u.numero} · ${l.titulo}`
+          });
+        }
+      }
+    }
+    return out;
+  }
+
+  function renderVoiceStudio(container) {
+    const units = curriculum.unidades || [];
+    const phrases = speakingPhrases(studioState.unitIdx);
+    if (!phrases.length) return;
+    studioState.phraseIdx = ((studioState.phraseIdx % phrases.length) + phrases.length) % phrases.length;
+    const p = phrases[studioState.phraseIdx];
+
+    container.innerHTML = `
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
+        <select id="studio-unit" class="pt-input" style="padding:10px;font-size:13px">
+          <option value="0" ${studioState.unitIdx === 0 ? "selected" : ""}>Todas las unidades (90 frases)</option>
+          ${units.map((u, i) => `<option value="${i + 1}" ${studioState.unitIdx === i + 1 ? "selected" : ""}>U${u.numero}: ${escHtml(u.titulo)}</option>`).join("")}
+        </select>
+        <span style="font-size:12px;font-weight:800;color:var(--text-sec);white-space:nowrap">${studioState.phraseIdx + 1}/${phrases.length}</span>
+      </div>
+
+      <section class="card" style="text-align:center;border-color:var(--scarlet-dark)">
+        <div style="font-size:11px;font-weight:900;color:var(--scarlet-glow);margin-bottom:8px">${escHtml(p.unit.toUpperCase())}</div>
+        ${renderMascotSVG(98, "idle", "studio-mascot")}
+        <h2 style="margin:10px 0 6px;font-size:20px">${escHtml(p.pt)}</h2>
+        <div style="font-size:13px;color:var(--text-sec)">🇪🇸 ${escHtml(p.es)}</div>
+        ${p.fon ? `<div style="font-size:12px;color:var(--gold);font-weight:700;margin-top:5px">🗣️ ${escHtml(p.fon)}</div>` : ""}
+
+        <div style="display:flex;justify-content:center;gap:8px;margin-top:14px">
+          <button id="st-play" class="btn-ghost">🔊 Escuchar</button>
+          <button id="st-slow" class="btn-ghost">🐢 Lento</button>
+        </div>
+
+        <div id="st-wave" class="wave-box">
+          ${Array.from({ length: 15 }, (_, i) => `<span class="wave-bar" style="animation-delay:${i * 0.05}s"></span>`).join("")}
+        </div>
+        <div id="st-status" style="font-size:12px;color:var(--text-sec);min-height:20px">Pulsa el botón rojo y pronuncia la frase 🎙️</div>
+        <div id="st-words" class="word-pills"></div>
+
+        <button id="st-mic" class="btn-3d full" style="margin-top:12px">🎙️ PULSAR PARA HABLAR</button>
+
+        <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px">
+          <button id="st-prev" class="btn-ghost" style="flex:1">← Anterior</button>
+          <button id="st-next" class="btn-ghost" style="flex:1">Siguiente →</button>
+        </div>
+        ${p.tip ? `<p style="margin:12px 0 0;font-size:12px;color:var(--text-sec)">💡 ${escHtml(p.tip)}</p>` : ""}
+      </section>
+    `;
+
+    document.getElementById("studio-unit").onchange = (e) => {
+      studioState.unitIdx = Number(e.target.value);
+      studioState.phraseIdx = 0;
+      renderVoiceStudio(container);
+    };
+    document.getElementById("st-play").onclick = () =>
+      speakPt(p.pt, false, (s) => setMascotState("studio-mascot", s ? "speaking" : "idle"));
+    document.getElementById("st-slow").onclick = () =>
+      speakPt(p.pt, true, (s) => setMascotState("studio-mascot", s ? "speaking" : "idle"));
+    document.getElementById("st-prev").onclick = () => { studioState.phraseIdx--; renderVoiceStudio(container); };
+    document.getElementById("st-next").onclick = () => { studioState.phraseIdx++; renderVoiceStudio(container); };
+
+    let recording = false;
+    document.getElementById("st-mic").onclick = () => {
+      const btn = document.getElementById("st-mic");
+      const wave = document.getElementById("st-wave");
+      const st = document.getElementById("st-status");
+      const words = document.getElementById("st-words");
+
+      if (recording) {
+        stopRecognition();
+        recording = false;
+        return;
+      }
+      recording = true;
+      wave.className = "wave-box recording";
+      st.textContent = "🎙️ Escuchando tu portugués...";
+      st.style.color = "var(--scarlet-glow)";
+      btn.textContent = "⏹️ DETENER Y EVALUAR";
+
+      startPtRecognition({
+        onInterim: (t) => { st.textContent = `🎙️ «${t}»`; },
+        onFinal: (spoken) => {
+          recording = false;
+          btn.textContent = "🎙️ HABLAR DE NUEVO";
+          const res = scorePronunciation(p.pt, spoken);
+          words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
+          if (res.passed) {
+            wave.className = "wave-box success";
+            st.textContent = `✅ ¡Excelente! ${res.score}% (+10 XP) · «${res.transcript}»`;
+            st.style.color = "var(--success)";
+            playSfx("correct");
+            setMascotState("studio-mascot", "happy");
+            progress.pronunciacionesOk += 1;
+            addXpAndTouchStreak(10);
+          } else {
+            wave.className = "wave-box error";
+            st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}»`;
+            st.style.color = "var(--gold)";
+            playSfx("wrong");
+            setMascotState("studio-mascot", "sad");
+          }
+        },
+        onError: (msg) => {
+          recording = false;
+          wave.className = "wave-box error";
+          st.textContent = `⚠️ ${msg}`;
+          st.style.color = "var(--error)";
+          btn.textContent = "🎙️ PULSAR PARA HABLAR";
+        }
+      });
+    };
+  }
+
+  // ==================== TAB 4: GLOSARIO ====================
+  function renderGlossaryView(container) {
+    const units = curriculum.unidades || [];
+    const entries = [];
+    const seen = new Set();
+    for (const { unit, lesson } of allLessonsFlat()) {
+      for (const ex of lesson.ejercicios) {
+        if (ex.tipo === "parejas") {
+          for (const pair of ex.parejas || []) {
+            const k = pair.pt.toLowerCase();
+            if (!seen.has(k)) {
+              seen.add(k);
+              entries.push({ pt: pair.pt, es: pair.es, uNum: unit.numero, unit: `U${unit.numero} · ${lesson.titulo}` });
+            }
+          }
+        } else if (ex.audio_pt) {
+          const k = ex.audio_pt.toLowerCase();
+          if (!seen.has(k)) {
+            seen.add(k);
+            const es = ex.traduccion || ex.texto_origen || ex.respuesta_correcta || "";
+            entries.push({ pt: ex.audio_pt, es: es.toLowerCase() === k ? (ex.respuesta_correcta || "") : es, uNum: unit.numero, unit: `U${unit.numero} · ${lesson.titulo}` });
+          }
+        }
+      }
+    }
+
+    container.innerHTML = `
+      <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
+        <input id="gl-search" class="pt-input" style="padding:11px 14px;font-size:14px" placeholder="🔍 Buscar entre ${entries.length} frases (ej: pix, praia, saudade)..." />
+        <select id="gl-unit" class="pt-input" style="padding:10px;font-size:13px">
+          <option value="0">Todas las unidades (${entries.length})</option>
+          ${units.map((u) => `<option value="${u.numero}">Unidad ${u.numero}: ${escHtml(u.titulo)}</option>`).join("")}
+        </select>
+      </div>
+      <div id="gl-list"></div>
+    `;
+
+    let limit = 30;
+    const renderList = () => {
+      const q = document.getElementById("gl-search").value.trim().toLowerCase();
+      const uNum = Number(document.getElementById("gl-unit").value);
+      const filtered = entries.filter((e) =>
+        (uNum === 0 || e.uNum === uNum) &&
+        (!q || e.pt.toLowerCase().includes(q) || e.es.toLowerCase().includes(q) || e.unit.toLowerCase().includes(q))
+      );
+      const shown = filtered.slice(0, limit);
+      const list = document.getElementById("gl-list");
+      list.innerHTML = shown.map((item, i) => `
+        <div class="gl-card">
+          <div style="flex:1">
+            <div style="font-size:14px;font-weight:800">🇧🇷 ${escHtml(item.pt)}</div>
+            <div style="font-size:12px;color:var(--text-sec);margin-top:2px">${escHtml(item.es)} · <span style="color:var(--text-muted)">${escHtml(item.unit)}</span></div>
+          </div>
+          <div style="display:flex;gap:5px">
+            <button class="btn-ghost" data-gl-play="${i}" style="background:var(--scarlet);border-color:var(--scarlet)">🔊</button>
+            <button class="btn-ghost" data-gl-slow="${i}">🐢</button>
+          </div>
+        </div>
+      `).join("") + (filtered.length > shown.length ? `<button id="gl-more" class="btn-3d slate full">Mostrar más (${filtered.length - shown.length} restantes)</button>` : "");
+
+      list.querySelectorAll("[data-gl-play]").forEach((b) => { b.onclick = () => speakPt(shown[Number(b.dataset.glPlay)].pt, false); });
+      list.querySelectorAll("[data-gl-slow]").forEach((b) => { b.onclick = () => speakPt(shown[Number(b.dataset.glSlow)].pt, true); });
+      document.getElementById("gl-more")?.addEventListener("click", () => { limit += 30; renderList(); });
+    };
+
+    document.getElementById("gl-search").oninput = () => { limit = 30; renderList(); };
+    document.getElementById("gl-unit").onchange = () => { limit = 30; renderList(); };
+    renderList();
+  }
+
+  // ==================== TAB 5: PERFIL + GEMINI API KEY PRIVADA ====================
+  function renderProfileView(container) {
+    const lg = currentLeague();
+    const acc = progress.totalEjercicios > 0 ? Math.round((100 * progress.totalAciertos) / progress.totalEjercicios) : 100;
+    const savedKey = getApiKey();
+    const masked = savedKey ? `${savedKey.slice(0, 6)}••••••••${savedKey.slice(-4)}` : "No configurada aún";
+
+    container.innerHTML = `
+      <div class="stats-grid">
+        <div class="stat-tile"><div class="stat-lbl">🔥 RACHA</div><div class="stat-val" style="color:#FB923C">${progress.rachaDias} días</div></div>
+        <div class="stat-tile"><div class="stat-lbl">⚡ XP TOTAL</div><div class="stat-val" style="color:var(--cyan)">${progress.xp}</div></div>
+        <div class="stat-tile"><div class="stat-lbl">🎯 PRECISIÓN</div><div class="stat-val" style="color:var(--success)">${acc}%</div></div>
+        <div class="stat-tile"><div class="stat-lbl">${lg.icon} LIGA</div><div class="stat-val" style="color:${lg.color};font-size:17px">${lg.name}</div></div>
+      </div>
+
+      <!-- Tarjeta Segura de API Key para iPhone -->
+      <section class="card" style="border-color:var(--scarlet-dark)">
+        <h3 style="margin:0 0 6px;font-size:15px">🔑 Clave API de Gemini (Privada en tu iPhone)</h3>
+        <p style="margin:0 0 10px;font-size:12px;color:var(--text-sec);line-height:1.4">
+          Para proteger tu cuenta, el código público en GitHub <strong>no contiene ninguna clave</strong>. Pégala aquí manualmente: se guarda únicamente en la memoria local de este teléfono para habilitar las llamadas con <strong>@professor-portugues-br</strong>.
+        </p>
+        <div style="font-size:12px;margin-bottom:8px;color:${savedKey ? "var(--success)" : "var(--gold)"}">
+          Estado actual: <strong>${escHtml(masked)}</strong>
+        </div>
+        <input id="api-key-input" type="password" class="pt-input" style="padding:11px;font-size:14px" placeholder="Pega tu clave AIza... aquí" value="" autocomplete="off" />
+        <div style="display:flex;gap:8px;margin-top:10px">
+          <button id="btn-save-key" class="btn-3d" style="flex:1">💾 Guardar Clave</button>
+          <button id="btn-clear-key" class="btn-ghost">🗑️ Borrar</button>
+        </div>
+      </section>
+
+      <!-- Repaso Inteligente y Recarga de Corazones -->
+      <section class="card">
+        <h3 style="margin:0 0 6px;font-size:15px">🔁 Repaso Inteligente & Corazones</h3>
+        <p style="margin:0 0 12px;font-size:12px;color:var(--text-sec)">
+          Errores acumulados por reforzar: <strong>${Object.keys(progress.erroresFrecuentes).length}</strong> · Corazones: <strong>❤️ ${progress.corazones}/5</strong>
+        </p>
+        <button id="btn-start-review" class="btn-3d green full">❤️ Practicar Repaso (+2 Corazones)</button>
+      </section>
+
+      <!-- Ajustes & Ligas -->
+      <section class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <span style="font-size:14px;font-weight:700">🔔 Efectos de sonido</span>
+          <button id="btn-toggle-sfx" class="btn-ghost">${progress.sfxEnabled ? "Activados ✓" : "Silenciados"}</button>
+        </div>
+        <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
+          <strong style="font-size:13px">🏆 Escalera de Ligas</strong>
+          ${LEAGUES.map((l) => `
+            <div style="display:flex;justify-content:space-between;font-size:13px;padding:6px 0;color:${progress.xp >= l.minXp ? l.color : "var(--text-muted)"}">
+              <span>${l.icon} ${l.name}</span>
+              <span>Desde ${l.minXp} XP ${progress.xp >= l.minXp ? "✓" : ""}</span>
+            </div>
+          `).join("")}
+        </div>
+      </section>
+    `;
+
+    document.getElementById("btn-save-key").onclick = () => {
+      const val = document.getElementById("api-key-input").value.trim();
+      if (!val) { showToast("⚠️ Pega tu clave primero"); return; }
+      setApiKey(val);
+      showToast("✅ Clave guardada de forma privada en este dispositivo");
+      renderProfileView(container);
+    };
+    document.getElementById("btn-clear-key").onclick = () => {
+      setApiKey("");
+      showToast("🗑️ Clave eliminada de este dispositivo");
+      renderProfileView(container);
+    };
+    document.getElementById("btn-start-review").onclick = () => startSmartReview();
+    document.getElementById("btn-toggle-sfx").onclick = () => {
+      progress.sfxEnabled = !progress.sfxEnabled;
+      saveProgress();
+      renderProfileView(container);
+    };
+  }
+
+  function startSmartReview() {
+    const allEx = [];
+    const byId = {};
+    for (const { lesson } of allLessonsFlat()) {
+      for (const ex of lesson.ejercicios) {
+        allEx.push(ex);
+        byId[ex.id] = ex;
+      }
+    }
+    const errIds = Object.keys(progress.erroresFrecuentes);
+    const chosen = errIds.map((id) => byId[id]).filter(Boolean).slice(0, 5);
+    while (chosen.length < 5 && allEx.length) {
+      const pick = allEx[Math.floor(Math.random() * allEx.length)];
+      if (!chosen.some((x) => x.id === pick.id)) chosen.push(pick);
+    }
+    startLesson({ id: "__review__", titulo: "Repaso Inteligente", xp_recompensa: 20, ejercicios: chosen }, true);
+  }
+
+  // ==================== FULLSCREEN LESSON PLAYER (5 TIPOS) ====================
+  function startLesson(lesson, practiceMode = false) {
+    refreshDailyAndHearts();
+    if (!practiceMode && progress.corazones <= 0) {
+      showToast("💔 Sin corazones. ¡Haz un Repaso en Perfil para recargar!");
+      showTab("perfil");
+      return;
+    }
+    lessonSession = {
+      lesson,
+      practiceMode,
+      queue: [...lesson.ejercicios],
+      initialTotal: lesson.ejercicios.length,
+      completed: 0,
+      correctFirst: 0,
+      combo: 0,
+      maxCombo: 0,
+      xpEarned: 0,
+      requeued: new Set(),
+      startTs: Date.now(),
+      checked: false,
+      selectedOpt: null,
+      wbPool: [],
+      wbChosen: [],
+      matchState: null,
+      speakRes: null
+    };
+    document.getElementById("overlay-screen").classList.remove("hidden");
+    renderCurrentExercise();
+  }
+
+  function closeLesson() {
+    stopRecognition();
+    if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+    lessonSession = null;
+    document.getElementById("overlay-screen").classList.add("hidden");
+    showTab(activeTab);
+  }
+
+  function renderCurrentExercise() {
+    const s = lessonSession;
+    if (!s) return;
+    if (!s.queue.length) {
+      renderVictoryScreen();
+      return;
+    }
+
+    const ex = s.queue[0];
+    s.checked = false;
+    s.selectedOpt = null;
+    s.wbChosen = [];
+    s.matchState = null;
+    s.speakRes = null;
+
+    const pct = Math.min(100, Math.round((100 * s.completed) / Math.max(1, s.initialTotal)));
+    const badgeMap = {
+      opcion_multiple: "ELIGE LA TRADUCCIÓN CORRECTA",
+      banco_palabras: "ARMA LA FRASE EN PORTUGUÉS",
+      parejas: "UNE PORTUGUÉS CON ESPAÑOL",
+      hablar: "🎙️ PRONUNCIACIÓN CON MICRÓFONO",
+      escucha_escribe: "🎧 ESCUCHA Y ESCRIBE",
+      escribir: "✍️ ESCRIBE EN PORTUGUÉS"
+    };
+    const isRetry = s.requeued.has(ex.id);
+    const badge = (isRetry ? "🔁 INTÉNTALO DE NUEVO · " : "") + (badgeMap[ex.tipo] || "EJERCICIO");
+
+    const promptMain = ex.tipo === "escucha_escribe"
+      ? "🎧 Escucha el audio en portugués"
+      : ex.tipo === "parejas"
+        ? "Toca cada pareja portugués ↔ español"
+        : (ex.texto_origen || "");
+
+    const ov = document.getElementById("overlay-screen");
+    ov.innerHTML = `
+      <div class="lesson-header">
+        <button id="ex-close" class="close-circle">✕</button>
+        <div class="progress-track" style="flex:1;margin:0;height:12px">
+          <div class="progress-fill" style="width:${pct}%"></div>
+        </div>
+        ${s.combo >= 2 ? `<span style="font-size:12px;font-weight:900;color:#FB923C">🔥x${s.combo}</span>` : ""}
+        <span id="ex-hearts" style="font-size:14px;font-weight:900;color:var(--scarlet-glow)">${s.practiceMode ? "♾️" : `❤️ ${progress.corazones}`}</span>
+      </div>
+
+      <div class="lesson-body">
+        <div class="ex-badge" style="${isRetry ? "color:var(--gold)" : ""}">${badge}</div>
+        <h2 class="ex-question">${escHtml(ex.instruccion)}</h2>
+
+        <div class="prompt-bubble">
+          ${renderMascotSVG(68, "idle", "ex-mascot")}
+          <div style="flex:1">
+            <div class="prompt-main">${escHtml(promptMain)}</div>
+            ${ex.traduccion ? `<div class="prompt-sub">🇪🇸 ${escHtml(ex.traduccion)}</div>` : ""}
+            ${ex.fonetica ? `<div class="prompt-phonetic">🗣️ ${escHtml(ex.fonetica)}</div>` : ""}
+            ${ex.audio_pt ? `
+              <div class="audio-btns">
+                <button id="ex-play" class="btn-ghost" style="background:var(--scarlet);border-color:var(--scarlet)">🔊 Escuchar</button>
+                <button id="ex-slow" class="btn-ghost">🐢 Lento</button>
+              </div>
+            ` : ""}
+          </div>
+        </div>
+
+        <div id="ex-area"></div>
+      </div>
+
+      <div id="ex-footer" class="lesson-footer">
+        <div class="footer-row">
+          <button id="ex-skip" class="btn-ghost" style="min-width:110px">${ex.tipo === "hablar" ? "🔇 No puedo hablar" : "Saltar"}</button>
+          <button id="ex-check" class="btn-3d" style="flex:1" disabled>COMPROBAR</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("ex-close").onclick = closeLesson;
+    if (ex.audio_pt) {
+      document.getElementById("ex-play").onclick = () =>
+        speakPt(ex.audio_pt, false, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle"));
+      document.getElementById("ex-slow").onclick = () =>
+        speakPt(ex.audio_pt, true, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle"));
+    }
+    document.getElementById("ex-skip").onclick = () => {
+      if (ex.tipo === "hablar") {
+        stopRecognition();
+        s.completed++;
+        s.correctFirst++;
+        s.queue.shift();
+        renderCurrentExercise();
+      } else {
+        applyLessonResult(false, false, true);
+      }
+    };
+    document.getElementById("ex-check").onclick = () => checkCurrentAnswer();
+
+    const area = document.getElementById("ex-area");
+    if (ex.tipo === "opcion_multiple") mountMultipleChoice(area, ex);
+    else if (ex.tipo === "banco_palabras") mountWordBank(area, ex);
+    else if (ex.tipo === "parejas") mountMatchPairs(area, ex);
+    else if (ex.tipo === "hablar") mountSpeakingEx(area, ex);
+    else mountTextInput(area, ex);
+
+    if ((ex.tipo === "escucha_escribe" || ex.tipo === "hablar") && ex.audio_pt) {
+      setTimeout(() => speakPt(ex.audio_pt, false, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle")), 220);
+    }
+  }
+
+  function setCheckEnabled(on) {
+    const b = document.getElementById("ex-check");
+    if (b) b.disabled = !on;
+  }
+
+  function mountMultipleChoice(area, ex) {
+    area.innerHTML = `<div class="opt-list">${(ex.opciones || []).map((o, i) => `
+      <button class="opt-card" data-opt-idx="${i}">${escHtml(o)}</button>
+    `).join("")}</div>`;
+    area.querySelectorAll("[data-opt-idx]").forEach((btn) => {
+      btn.onclick = () => {
+        if (lessonSession.checked) return;
+        playSfx("tap");
+        const val = ex.opciones[Number(btn.dataset.optIdx)];
+        lessonSession.selectedOpt = val;
+        area.querySelectorAll(".opt-card").forEach((c) => c.classList.remove("selected"));
+        btn.classList.add("selected");
+        setCheckEnabled(true);
+      };
+    });
+  }
+
+  function mountWordBank(area, ex) {
+    const shuffled = [...(ex.palabras || [])].sort(() => Math.random() - 0.5);
+    lessonSession.wbPool = shuffled;
+    lessonSession.wbChosen = [];
+    area.innerHTML = `<div id="wb-tray" class="wb-tray"></div><div id="wb-pool" class="wb-pool"></div>`;
+
+    const redraw = () => {
+      const tray = document.getElementById("wb-tray");
+      const pool = document.getElementById("wb-pool");
+      const usedIdx = new Set(lessonSession.wbChosen.map((x) => x.idx));
+      tray.innerHTML = lessonSession.wbChosen.length
+        ? lessonSession.wbChosen.map((x, pos) => `<button class="wb-pill chosen" data-rm="${pos}">${escHtml(x.word)}</button>`).join("")
+        : `<span style="font-size:13px;color:var(--text-muted);margin:auto">Toca las palabras abajo para armar la frase...</span>`;
+      pool.innerHTML = lessonSession.wbPool.map((w, i) => `<button class="wb-pill ${usedIdx.has(i) ? "used" : ""}" data-add="${i}">${escHtml(w)}</button>`).join("");
+      tray.querySelectorAll("[data-rm]").forEach((b) => {
+        b.onclick = () => { if (!lessonSession.checked) { playSfx("tap"); lessonSession.wbChosen.splice(Number(b.dataset.rm), 1); redraw(); } };
+      });
+      pool.querySelectorAll("[data-add]").forEach((b) => {
+        b.onclick = () => { if (!lessonSession.checked) { playSfx("tap"); const i = Number(b.dataset.add); lessonSession.wbChosen.push({ idx: i, word: lessonSession.wbPool[i] }); redraw(); } };
+      });
+      setCheckEnabled(lessonSession.wbChosen.length > 0);
+    };
+    redraw();
+  }
+
+  function mountMatchPairs(area, ex) {
+    const pairs = ex.parejas || [];
+    const lookup = Object.fromEntries(pairs.map((p) => [p.pt, p.es]));
+    const left = pairs.map((p) => p.pt).sort(() => Math.random() - 0.5);
+    const right = pairs.map((p) => p.es).sort(() => Math.random() - 0.5);
+    lessonSession.matchState = { lookup, selL: null, selR: null, matchedL: new Set(), matchedR: new Set() };
+
+    area.innerHTML = `
+      <div class="match-grid">
+        <div class="match-col" id="m-left">${left.map((t) => `<button class="match-btn" data-side="L" data-val="${escHtml(t)}">${escHtml(t)}</button>`).join("")}</div>
+        <div class="match-col" id="m-right">${right.map((t) => `<button class="match-btn" data-side="R" data-val="${escHtml(t)}">${escHtml(t)}</button>`).join("")}</div>
+      </div>
+    `;
+
+    area.querySelectorAll(".match-btn").forEach((btn) => {
+      btn.onclick = () => {
+        if (lessonSession.checked) return;
+        const ms = lessonSession.matchState;
+        const side = btn.dataset.side;
+        const val = btn.dataset.val;
+        if (side === "L") { ms.selL = val; speakPt(val, false); }
+        else { ms.selR = val; playSfx("tap"); }
+
+        area.querySelectorAll(".match-btn").forEach((b) => {
+          b.classList.toggle("sel", (b.dataset.side === "L" && b.dataset.val === ms.selL) || (b.dataset.side === "R" && b.dataset.val === ms.selR));
+        });
+
+        if (ms.selL && ms.selR) {
+          const pt = ms.selL, es = ms.selR;
+          ms.selL = null; ms.selR = null;
+          const bL = [...area.querySelectorAll('[data-side="L"]')].find((b) => b.dataset.val === pt);
+          const bR = [...area.querySelectorAll('[data-side="R"]')].find((b) => b.dataset.val === es);
+          if (ms.lookup[pt] === es) {
+            playSfx("match");
+            ms.matchedL.add(pt); ms.matchedR.add(es);
+            bL?.classList.remove("sel"); bR?.classList.remove("sel");
+            bL?.classList.add("matched"); bR?.classList.add("matched");
+            if (ms.matchedL.size === Object.keys(ms.lookup).length) checkCurrentAnswer();
+          } else {
+            playSfx("wrong");
+            setMascotState("ex-mascot", "sad");
+            bL?.classList.add("wrong-flash"); bR?.classList.add("wrong-flash");
+            setTimeout(() => { bL?.classList.remove("sel", "wrong-flash"); bR?.classList.remove("sel", "wrong-flash"); }, 420);
+          }
+        }
+      };
+    });
+  }
+
+  function mountSpeakingEx(area, ex) {
+    area.innerHTML = `
+      <div class="card" style="text-align:center">
+        <div id="ex-wave" class="wave-box">
+          ${Array.from({ length: 15 }, (_, i) => `<span class="wave-bar" style="animation-delay:${i * 0.05}s"></span>`).join("")}
+        </div>
+        <div id="ex-spk-status" style="font-size:13px;color:var(--text-sec)">Pulsa el botón y lee la frase en voz alta 🎙️</div>
+        <div id="ex-spk-words" class="word-pills"></div>
+        <button id="ex-spk-btn" class="btn-3d full" style="margin-top:12px">🎙️ PULSAR PARA HABLAR</button>
+      </div>
+    `;
+    let recording = false;
+    document.getElementById("ex-spk-btn").onclick = () => {
+      if (lessonSession.checked) return;
+      const btn = document.getElementById("ex-spk-btn");
+      const wave = document.getElementById("ex-wave");
+      const st = document.getElementById("ex-spk-status");
+      const words = document.getElementById("ex-spk-words");
+
+      if (recording) { stopRecognition(); recording = false; return; }
+      recording = true;
+      wave.className = "wave-box recording";
+      st.textContent = "🎙️ Escuchando...";
+      st.style.color = "var(--scarlet-glow)";
+      btn.textContent = "⏹️ DETENER Y EVALUAR";
+
+      startPtRecognition({
+        onInterim: (t) => { st.textContent = `🎙️ «${t}»`; },
+        onFinal: (spoken) => {
+          recording = false;
+          btn.textContent = "🎙️ INTENTAR DE NUEVO";
+          const res = scorePronunciation(ex.respuesta_correcta || ex.audio_pt, spoken);
+          lessonSession.speakRes = res;
+          words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
+          if (res.passed) {
+            wave.className = "wave-box success";
+            st.textContent = `✅ ¡Genial! ${res.score}% · «${res.transcript}»`;
+            st.style.color = "var(--success)";
+            progress.pronunciacionesOk += 1;
+            applyLessonResult(true, false, false);
+          } else {
+            wave.className = "wave-box error";
+            st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
+            st.style.color = "var(--gold)";
+            playSfx("wrong");
+            setMascotState("ex-mascot", "sad");
+          }
+        },
+        onError: (msg) => {
+          recording = false;
+          wave.className = "wave-box error";
+          st.textContent = `⚠️ ${msg}`;
+          st.style.color = "var(--error)";
+          btn.textContent = "🎙️ PULSAR PARA HABLAR";
+        }
+      });
+    };
+  }
+
+  function mountTextInput(area) {
+    const accents = ["ã", "õ", "ç", "á", "é", "ê", "í", "ó", "ô", "ú", "â"];
+    area.innerHTML = `
+      <input id="ex-text" class="pt-input" placeholder="Escribe tu respuesta en portugués..." autocomplete="off" autocapitalize="sentences" />
+      <div class="accent-bar">${accents.map((c) => `<button class="accent-key" data-ch="${c}">${c}</button>`).join("")}</div>
+    `;
+    const inp = document.getElementById("ex-text");
+    inp.oninput = () => setCheckEnabled(inp.value.trim().length > 0);
+    inp.onkeydown = (e) => { if (e.key === "Enter" && inp.value.trim()) checkCurrentAnswer(); };
+    area.querySelectorAll("[data-ch]").forEach((b) => {
+      b.onclick = () => {
+        inp.value += b.dataset.ch;
+        inp.focus();
+        setCheckEnabled(inp.value.trim().length > 0);
+      };
+    });
+  }
+
+  function checkCurrentAnswer() {
+    const s = lessonSession;
+    if (!s || s.checked) return;
+    const ex = s.queue[0];
+    let ok = false, accentWarn = false;
+
+    if (ex.tipo === "opcion_multiple") ok = s.selectedOpt === ex.respuesta_correcta;
+    else if (ex.tipo === "banco_palabras") ({ ok, accentWarn } = evaluateTextAnswer(s.wbChosen.map((x) => x.word).join(" "), ex));
+    else if (ex.tipo === "parejas") ok = s.matchState && s.matchState.matchedL.size === Object.keys(s.matchState.lookup).length;
+    else if (ex.tipo === "hablar") ok = Boolean(s.speakRes && s.speakRes.passed);
+    else ({ ok, accentWarn } = evaluateTextAnswer(document.getElementById("ex-text")?.value || "", ex));
+
+    applyLessonResult(ok, accentWarn, false);
+  }
+
+  function applyLessonResult(ok, accentWarn, skipped) {
+    const s = lessonSession;
+    const ex = s.queue[0];
+    s.checked = true;
+    progress.totalEjercicios += 1;
+
+    if (ok) {
+      progress.totalAciertos += 1;
+      if (progress.erroresFrecuentes[ex.id]) {
+        progress.erroresFrecuentes[ex.id] -= 1;
+        if (progress.erroresFrecuentes[ex.id] <= 0) delete progress.erroresFrecuentes[ex.id];
+      }
+      s.completed += 1;
+      if (!s.requeued.has(ex.id)) s.correctFirst += 1;
+      s.combo += 1;
+      s.maxCombo = Math.max(s.maxCombo, s.combo);
+      s.xpEarned += 10 + (s.combo >= 3 ? 5 : 0);
+      playSfx("correct");
+      setMascotState("ex-mascot", "happy");
+      if (ex.audio_pt && ex.tipo !== "parejas" && ex.tipo !== "hablar") setTimeout(() => speakPt(ex.audio_pt, false), 220);
+    } else {
+      progress.erroresFrecuentes[ex.id] = (progress.erroresFrecuentes[ex.id] || 0) + 1;
+      s.combo = 0;
+      playSfx("wrong");
+      setMascotState("ex-mascot", "sad");
+      if (!s.practiceMode) {
+        progress.corazones = Math.max(0, progress.corazones - 1);
+        progress.ultimoHeartTs = Date.now();
+        const hEl = document.getElementById("ex-hearts");
+        if (hEl) hEl.textContent = `❤️ ${progress.corazones}`;
+      }
+      s.requeued.add(ex.id);
+      s.queue.push(ex);
+    }
+    saveProgress();
+
+    const footer = document.getElementById("ex-footer");
+    footer.className = `lesson-footer ${ok ? "fb-ok" : "fb-bad"}`;
+    const title = ok
+      ? (accentWarn ? `✅ ¡Muito bem! (Ojo con la tilde: ${ex.respuesta_correcta})` : (s.combo >= 3 ? `✅ ¡Muito bem! 🔥 Racha x${s.combo}` : "✅ ¡Muito bem! Correcto"))
+      : (skipped ? `❌ Saltado · Respuesta: ${ex.respuesta_correcta || ""}` : `❌ Respuesta correcta: ${ex.respuesta_correcta || ""}`);
+
+    footer.innerHTML = `
+      <div class="fb-title">${escHtml(title)}</div>
+      ${ex.tip_cultural ? `<div class="fb-tip">💡 ${escHtml(ex.tip_cultural)}</div>` : ""}
+      <button id="ex-next" class="btn-3d ${ok ? "green" : "red-dark"} full">CONTINUAR →</button>
+    `;
+    document.getElementById("ex-next").onclick = () => {
+      s.queue.shift();
+      if (!s.practiceMode && progress.corazones <= 0 && s.queue.length) {
+        showToast("💔 Sin corazones. ¡Haz un Repaso en Perfil!");
+        closeLesson();
+        showTab("perfil");
+        return;
+      }
+      renderCurrentExercise();
+    };
+  }
+
+  function renderVictoryScreen() {
+    const s = lessonSession;
+    const acc = Math.round((100 * s.correctFirst) / Math.max(1, s.initialTotal));
+    const totalXp = s.xpEarned + (s.lesson.xp_recompensa || 25) + (acc === 100 ? 15 : 0);
+    const secs = Math.max(1, Math.floor((Date.now() - s.startTs) / 1000));
+
+    if (s.lesson.id !== "__review__") {
+      const prev = progress.leccionesCompletadas[s.lesson.id] || { bestAccuracy: 0, count: 0 };
+      progress.leccionesCompletadas[s.lesson.id] = {
+        bestAccuracy: Math.max(prev.bestAccuracy, acc),
+        count: prev.count + 1
+      };
+    } else {
+      progress.corazones = Math.min(5, progress.corazones + 2);
+    }
+    addXpAndTouchStreak(totalXp);
+    playSfx("complete");
+    speakPt("Parabéns! Lição concluída com sucesso!", false);
+
+    const ov = document.getElementById("overlay-screen");
+    ov.innerHTML = `
+      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
+        ${renderMascotSVG(140, "celebrate")}
+        <h2 style="color:var(--gold);margin:12px 0 4px">🎉 ¡PARABÉNS!</h2>
+        <p style="color:var(--text-sec);font-size:14px;margin:0 0 20px">${escHtml(s.lesson.titulo)} completada${s.practiceMode ? " · ❤️ +2 Corazones" : ""}</p>
+        <div class="stats-grid" style="width:100%">
+          <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${totalXp}</div></div>
+          <div class="stat-tile"><div class="stat-lbl">PRECISIÓN</div><div class="stat-val" style="color:var(--success)">${acc}%</div></div>
+          <div class="stat-tile"><div class="stat-lbl">TIEMPO</div><div class="stat-val" style="color:var(--gold)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
+          <div class="stat-tile"><div class="stat-lbl">RACHA</div><div class="stat-val" style="color:#FB923C">🔥 ${progress.rachaDias}</div></div>
+        </div>
+        <button id="vic-done" class="btn-3d full" style="margin-top:10px">VOLVER AL MAPA →</button>
+      </div>
+    `;
+    document.getElementById("vic-done").onclick = closeLesson;
+  }
+
+  // ==================== BOOT ====================
+  async function init() {
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => showTab(btn.dataset.tab));
+    });
+
+    if ("speechSynthesis" in window) {
+      window.speechSynthesis.getVoices();
+      window.speechSynthesis.onvoiceschanged = () => window.speechSynthesis.getVoices();
+    }
+
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+
+    try {
+      const [lResp, sResp] = await Promise.all([
+        fetch("./data/lecciones.json"),
+        fetch("./data/professor_skill.json")
+      ]);
+      curriculum = await lResp.json();
+      const sData = await sResp.json();
+      if (sData?.default_skill) defaultSkillText = sData.default_skill;
+    } catch (err) {
+      document.getElementById("main-view").innerHTML = `<div class="card">⚠️ Error cargando lecciones: ${escHtml(err.message)}</div>`;
+      return;
+    }
+
+    updateHud();
+    showTab("mapa");
+  }
+
+  init();
+})();
