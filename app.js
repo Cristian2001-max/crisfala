@@ -647,6 +647,17 @@
             <circle cx="58" cy="53" r="5.8" fill="#0F172A" />
             <circle cx="56.3" cy="51.2" r="2.1" fill="#FFFFFF" />
             <circle cx="59.8" cy="54.8" r="1" fill="#FFFFFF" />
+            <!-- Gorro de Navidad -->
+            <g class="santa-hat">
+              <path d="M33 43 C36 22, 55 12, 74 20 C81 23, 85 29, 83 36 C76 31, 70 33, 69 43 Z" fill="#DC2626" stroke="#991B1B" stroke-width="1.6" stroke-linejoin="round" />
+              <path d="M39 38 C42 25, 55 18, 69 23" stroke="#F87171" stroke-width="2.2" stroke-linecap="round" fill="none" opacity="0.7" />
+              <circle cx="83" cy="36" r="6.2" fill="#FFFFFF" stroke="#CBD5E1" stroke-width="1.2" />
+              <circle cx="36" cy="42" r="5.2" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+              <circle cx="44" cy="41" r="5.8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+              <circle cx="52" cy="40.5" r="6.0" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+              <circle cx="60" cy="41" r="5.8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+              <circle cx="67.5" cy="42" r="5.2" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
+            </g>
             <!-- Ondas de voz Brasil -->
             <g class="sound-waves">
               <path d="M16 52 Q10 60 16 68" stroke="#FFDF00" stroke-width="2.5" stroke-linecap="round" fill="none" />
