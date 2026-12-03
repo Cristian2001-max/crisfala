@@ -10,20 +10,6 @@ Versión móvil PWA (Progressive Web App) de **CrisFala** lista para publicar **
 
 ---
 
-## Cómo publicarla gratis en GitHub Pages (2 minutos)
-
-1. Entra a [github.com/new](https://github.com/new) y crea un repositorio público llamado **`crisfala`** (sin archivos iniciales).
-2. Sube el contenido de esta carpeta `CrisFala/pwa/` (puedes arrastrar los archivos en **uploading an existing file** o usar `git push`):
-   - `index.html`, `styles.css`, `app.js`, `manifest.json`, `sw.js`, `.nojekyll`
-   - carpetas `data/` e `icons/`
-3. En tu repositorio de GitHub ve a **Settings → Pages**:
-   - **Source:** `Deploy from a branch`
-   - **Branch:** `main` / `/ (root)` → **Save**
-4. En ~1 minuto tu enlace gratis quedará activo en:
-   `https://TU_USUARIO.github.io/crisfala/`
-
----
-
 ## Cómo instalarla como App en tu iPhone
 
 1. Abre tu enlace `https://TU_USUARIO.github.io/crisfala/` en **Safari**.
