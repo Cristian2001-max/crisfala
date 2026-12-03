@@ -10,6 +10,7 @@
   const STORAGE_KEY = "crisfala_progress_v4";
   const API_KEY_STORAGE = "crisfala_gemini_api_key";
   const SKILL_STORAGE = "crisfala_professor_skill";
+  const SKILL_EN_STORAGE = "crisfala_professor_skill_en";
   const GEMINI_MODELS = [
     "gemini-3.1-flash-lite-preview",
     "gemini-3.5-flash-lite",
@@ -77,10 +78,64 @@
     }
   ];
 
+  const CALL_SCENARIOS_EN = [
+    {
+      id: "libre",
+      icono: "☕",
+      titulo: "Conversación Libre (Everyday Talk)",
+      nivel: "Todos los niveles",
+      desc: "Charla relajada sobre tu día, gustos y rutina en inglés natural.",
+      prompt: "Scenario: Friendly casual call about the student's day. Greet warmly in American English and ask an easy icebreaker question."
+    },
+    {
+      id: "coffee_nyc",
+      icono: "🥐",
+      titulo: "Coffee Shop en Nueva York",
+      nivel: "A1 · Inicial",
+      desc: "Pide café, desayuno, tamaños y practica cortesía en EE.UU.",
+      prompt: "Scenario: Roleplay in a cozy New York coffee shop. You are the friendly barista and the student is the customer."
+    },
+    {
+      id: "travel_us",
+      icono: "✈️",
+      titulo: "Aeropuerto, Hotel y Viaje",
+      nivel: "A2 · Viajero",
+      desc: "Check-in, direcciones, transporte y planes turísticos en inglés.",
+      prompt: "Scenario: Travel roleplay at a hotel front desk in New York/Miami. Welcome the student and help them check in."
+    },
+    {
+      id: "tech_work",
+      icono: "💻",
+      titulo: "Reunión Tech y Trabajo Remoto",
+      nivel: "B1 · Profesional",
+      desc: "Habla de apps, IA, plazos y entrevistas en inglés corporativo.",
+      prompt: "Scenario: Friendly tech video call with a US software colleague. Ask what projects the student is working on."
+    },
+    {
+      id: "false_friends_en",
+      icono: "🎭",
+      titulo: "Falsos Amigos y Phrasal Verbs",
+      nivel: "A2–B1 · Divertido",
+      desc: "Evita el Spanglish (actually, library, sensible) y usa phrasal verbs.",
+      prompt: "Scenario: Fun quick call challenge about English false friends (actually, library, embarrassed) and phrasal verbs (figure out, catch up)."
+    },
+    {
+      id: "pronunciation_en",
+      icono: "🎤",
+      titulo: "Entrenador de Pronunciación EN",
+      nivel: "Especial Voz",
+      desc: "Practica sonidos clave del inglés (th, r americana, -ed, vocales).",
+      prompt: "Scenario: Guided American English pronunciation coaching. Propose a short sentence focusing on 'th' or American 'r' to repeat out loud."
+    }
+  ];
+
   // ==================== STATE ====================
+  let curricula = { pt: { unidades: [] }, en: { unidades: [] } };
   let curriculum = { unidades: [] };
   let defaultSkillText = "Eres @professor-portugues-br, profesor nativo de Portugués de Brasil.";
+  let defaultSkillTextEn = "Eres @professor-english-us, profesor nativo de Inglés de Estados Unidos.";
   let progress = loadProgress();
+  let activeLang = progress.idiomaActivo === "en" ? "en" : "pt";
   let activeTab = "mapa";
   let expandedUnitId = null;
   let studioState = { unitIdx: 0, phraseIdx: 0 };
@@ -88,6 +143,74 @@
   let callSession = null;
   let activeRecognition = null;
   let audioCtx = null;
+
+  function isEn() { return activeLang === "en"; }
+  function langCode() { return isEn() ? "en-US" : "pt-BR"; }
+  function langName() { return isEn() ? "Inglés (EE.UU.)" : "Portugués de Brasil"; }
+  function langShort() { return isEn() ? "inglés" : "portugués"; }
+  function langFlag() { return isEn() ? "🇺🇸" : "🇧🇷"; }
+  function profHandle() { return isEn() ? "@professor-english-us" : "@professor-portugues-br"; }
+  function getActiveScenarios() { return isEn() ? CALL_SCENARIOS_EN : CALL_SCENARIOS; }
+
+  function completedCountForLang(code) {
+    const cur = curricula[code] || { unidades: [] };
+    let n = 0;
+    for (const u of (cur.unidades || [])) {
+      for (const l of (u.lecciones || [])) {
+        if (progress.leccionesCompletadas[l.id]) n += 1;
+      }
+    }
+    return n;
+  }
+
+  function updateLangButtonHud() {
+    const b = document.getElementById("btn-lang-switch");
+    if (b) b.textContent = isEn() ? "🇺🇸 EN ▾" : "🇧🇷 PT ▾";
+  }
+
+  function switchLanguage(code) {
+    const clean = code === "en" ? "en" : "pt";
+    activeLang = clean;
+    progress.idiomaActivo = clean;
+    curriculum = curricula[clean] || { unidades: [] };
+    expandedUnitId = null;
+    studioState = { unitIdx: 0, phraseIdx: 0 };
+    saveProgress();
+    updateLangButtonHud();
+    document.getElementById("modal-root")?.classList.add("hidden");
+    showTab(activeTab);
+    showToast(clean === "en" ? "🇺🇸 Curso cambiado a Inglés" : "🇧🇷 Curso cambiado a Portugués");
+  }
+
+  function openLanguagePickerModal() {
+    const ptDone = completedCountForLang("pt");
+    const enDone = completedCountForLang("en");
+    const root = document.getElementById("modal-root");
+    if (!root) return;
+    root.classList.remove("hidden");
+    root.innerHTML = `
+      <div class="modal-box">
+        <h3 style="margin:0 0 6px">🌍 Elegir Idioma</h3>
+        <p style="font-size:12px;color:var(--text-sec);margin:0 0 14px">Selecciona qué curso quieres continuar. Tu progreso se guarda por separado en cada idioma.</p>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <button id="pick-lang-pt" class="lang-seg-btn ${!isEn() ? "active-pt" : ""}" style="padding:14px">
+            <span>🇧🇷 Portugués de Brasil</span>
+            <span class="lang-seg-count">${ptDone}/90 niveles</span>
+          </button>
+          <button id="pick-lang-en" class="lang-seg-btn ${isEn() ? "active-en" : ""}" style="padding:14px">
+            <span>🇺🇸 Inglés (EE.UU.)</span>
+            <span class="lang-seg-count">${enDone}/90 niveles</span>
+          </button>
+        </div>
+        <div style="display:flex;justify-content:flex-end;margin-top:14px">
+          <button id="pick-lang-close" class="btn-ghost">Cerrar</button>
+        </div>
+      </div>
+    `;
+    document.getElementById("pick-lang-pt").onclick = () => switchLanguage("pt");
+    document.getElementById("pick-lang-en").onclick = () => switchLanguage("en");
+    document.getElementById("pick-lang-close").onclick = () => root.classList.add("hidden");
+  }
 
   // ==================== PERSISTENCE ====================
   function todayISO() {
@@ -116,6 +239,7 @@
       totalEjercicios: 0,
       totalAciertos: 0,
       pronunciacionesOk: 0,
+      idiomaActivo: "pt",
       sfxEnabled: true
     };
   }
@@ -180,12 +304,14 @@
   }
 
   function getSkillPrompt() {
+    if (isEn()) return (localStorage.getItem(SKILL_EN_STORAGE) || defaultSkillTextEn).trim();
     return (localStorage.getItem(SKILL_STORAGE) || defaultSkillText).trim();
   }
 
   function setSkillPrompt(text) {
     const clean = (text || "").trim();
-    if (clean) localStorage.setItem(SKILL_STORAGE, clean);
+    if (!clean) return;
+    localStorage.setItem(isEn() ? SKILL_EN_STORAGE : SKILL_STORAGE, clean);
   }
 
   // ==================== AUDIO & SFX (iOS COMPATIBLE) ====================
@@ -225,6 +351,14 @@
   function pickPortugueseVoice() {
     if (!("speechSynthesis" in window)) return null;
     const voices = window.speechSynthesis.getVoices() || [];
+    if (isEn()) {
+      return (
+        voices.find((v) => /en[-_]US/i.test(v.lang) && /samantha|ava|nicky|alex|jenny|google/i.test(v.name)) ||
+        voices.find((v) => /en[-_]US/i.test(v.lang)) ||
+        voices.find((v) => /^en/i.test(v.lang)) ||
+        null
+      );
+    }
     return (
       voices.find((v) => /pt[-_]BR/i.test(v.lang) && /luciana|francisca|antonio|felipe|google/i.test(v.name)) ||
       voices.find((v) => /pt[-_]BR/i.test(v.lang)) ||
@@ -240,7 +374,7 @@
     try {
       const u = new SpeechSynthesisUtterance(" ");
       u.volume = 0;
-      u.lang = "pt-BR";
+      u.lang = langCode();
       window.speechSynthesis.speak(u);
     } catch (_) {}
   }
@@ -251,7 +385,7 @@
     try {
       window.speechSynthesis.cancel();
       const utter = new SpeechSynthesisUtterance(clean);
-      utter.lang = "pt-BR";
+      utter.lang = langCode();
       utter.rate = slow ? 0.68 : 0.96;
       const v = pickPortugueseVoice();
       if (v) utter.voice = v;
@@ -299,7 +433,7 @@
     }
 
     const rec = new SR();
-    rec.lang = "pt-BR";
+    rec.lang = langCode();
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.continuous = false;
@@ -598,20 +732,35 @@
     const flat = allLessonsFlat();
     const nextId = nextUnlockedLessonId();
     const nextObj = flat.find((x) => x.lesson.id === nextId)?.lesson || flat[0]?.lesson;
-    const doneCount = Object.keys(progress.leccionesCompletadas).length;
+    const doneCount = completedCountForLang(activeLang);
     const pct = Math.round((100 * doneCount) / Math.max(1, flat.length));
+    const ptDone = completedCountForLang("pt");
+    const enDone = completedCountForLang("en");
 
     if (!expandedUnitId && units.length) {
       const owner = units.find((u) => u.lecciones.some((l) => l.id === nextId));
       expandedUnitId = owner ? owner.id : units[0].id;
     }
 
+    const greet = isEn() ? `Hi, ${escHtml(progress.usuario)}! 🇺🇸` : `¡Olá, ${escHtml(progress.usuario)}! 🇧🇷`;
+
     let html = `
+      <div class="lang-segmented">
+        <button id="seg-lang-pt" class="lang-seg-btn ${!isEn() ? "active-pt" : ""}">
+          <span>🇧🇷 Portugués</span>
+          <span class="lang-seg-count">${ptDone}/90</span>
+        </button>
+        <button id="seg-lang-en" class="lang-seg-btn ${isEn() ? "active-en" : ""}">
+          <span>🇺🇸 Inglés</span>
+          <span class="lang-seg-count">${enDone}/90</span>
+        </button>
+      </div>
+
       <section class="card hero-card">
         <div class="hero-top">
           ${renderMascotSVG(86, "idle", "hero-mascot")}
           <div style="flex:1">
-            <h2 class="hero-title">¡Olá, ${escHtml(progress.usuario)}! 🇧🇷</h2>
+            <h2 class="hero-title">${greet}</h2>
             <p class="hero-sub">Progreso: <strong>${doneCount}/${flat.length} niveles</strong> (${pct}%) · Meta hoy: ${progress.xpHoy}/${progress.metaDiaria} XP</p>
             <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           </div>
@@ -688,6 +837,8 @@
 
     container.innerHTML = html;
 
+    document.getElementById("seg-lang-pt")?.addEventListener("click", () => { if (isEn()) switchLanguage("pt"); });
+    document.getElementById("seg-lang-en")?.addEventListener("click", () => { if (!isEn()) switchLanguage("en"); });
     document.getElementById("btn-hero-start")?.addEventListener("click", () => {
       if (nextObj) startLesson(nextObj);
     });
@@ -713,17 +864,18 @@
     });
   }
 
-  // ==================== TAB 2: LLAMADA LIVE (@professor-portugues-br) ====================
+  // ==================== TAB 2: LLAMADA LIVE ====================
   function renderCallLobby(container) {
     const hasKey = Boolean(getApiKey());
+    const scenarios = getActiveScenarios();
     container.innerHTML = `
       <section class="card hero-card" style="border-color:#166534">
         <div class="hero-top">
           ${renderMascotSVG(84, "idle", "call-lobby-mascot")}
           <div style="flex:1">
-            <div style="font-size:11px;font-weight:900;color:#22C55E;margin-bottom:4px">● EN LÍNEA · @professor-portugues-br</div>
-            <h2 class="hero-title">Llamada en Vivo en Portugués</h2>
-            <p class="hero-sub">Conversa por micrófono o texto y recibe correcciones de acento y portuñol en tiempo real.</p>
+            <div style="font-size:11px;font-weight:900;color:#22C55E;margin-bottom:4px">● EN LÍNEA · ${profHandle()}</div>
+            <h2 class="hero-title">Llamada en Vivo en ${isEn() ? "Inglés" : "Portugués"} ${langFlag()}</h2>
+            <p class="hero-sub">Conversa por micrófono o texto y recibe correcciones de acento y fluidez en tiempo real.</p>
           </div>
         </div>
         ${!hasKey ? `
@@ -740,7 +892,7 @@
 
       <h3 style="margin:6px 4px 10px;font-size:15px">🎬 Elige un escenario</h3>
       <div class="scenario-grid">
-        ${CALL_SCENARIOS.map((s) => `
+        ${scenarios.map((s) => `
           <div class="card" style="margin-bottom:0">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <strong>${s.icono} ${escHtml(s.titulo)}</strong>
@@ -755,10 +907,10 @@
 
     document.getElementById("btn-lobby-key")?.addEventListener("click", () => showTab("perfil"));
     document.getElementById("btn-edit-skill")?.addEventListener("click", openSkillEditorModal);
-    document.getElementById("btn-quick-call")?.addEventListener("click", () => startLiveCall(CALL_SCENARIOS[0]));
+    document.getElementById("btn-quick-call")?.addEventListener("click", () => startLiveCall(scenarios[0]));
     container.querySelectorAll("[data-scenario-id]").forEach((btn) => {
       btn.addEventListener("click", () => {
-        const scen = CALL_SCENARIOS.find((x) => x.id === btn.dataset.scenarioId);
+        const scen = scenarios.find((x) => x.id === btn.dataset.scenarioId);
         if (scen) startLiveCall(scen);
       });
     });
@@ -769,7 +921,7 @@
     root.classList.remove("hidden");
     root.innerHTML = `
       <div class="modal-box">
-        <h3 style="margin:0 0 6px">🧠 Skill @professor-portugues-br</h3>
+        <h3 style="margin:0 0 6px">🧠 Skill ${profHandle()}</h3>
         <p style="margin:0 0 12px;font-size:12px;color:var(--text-sec)">Pega aquí las instrucciones de tu Gem/Skill de Gemini. Se guardan localmente en tu iPhone.</p>
         <textarea id="skill-textarea" style="width:100%;height:220px;background:var(--bg-card);border:1px solid var(--border);border-radius:12px;padding:10px;font-size:13px">${escHtml(getSkillPrompt())}</textarea>
         <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px">
@@ -782,7 +934,7 @@
     document.getElementById("skill-save").onclick = () => {
       setSkillPrompt(document.getElementById("skill-textarea").value);
       root.classList.add("hidden");
-      showToast("✅ Skill @professor-portugues-br guardada");
+      showToast(`✅ Skill ${profHandle()} guardada`);
     };
   }
 
@@ -916,10 +1068,10 @@
       };
     } catch (_) {
       return {
-        habla_pt: txt.replace(/[*#`]/g, "").trim() || "Oi! Tudo bem? Vamos praticar português!",
+        habla_pt: txt.replace(/[*#`]/g, "").trim() || (isEn() ? "Hi! How are you? Let's practice English!" : "Oi! Tudo bem? Vamos praticar português!"),
         traduccion_es: "",
         correccion: "",
-        sugerencia_pt: "Tudo bem, obrigado!"
+        sugerencia_pt: isEn() ? "I'm doing great, thanks!" : "Tudo bem, obrigado!"
       };
     }
   }
@@ -933,10 +1085,11 @@
     // Desbloquear audio de síntesis de voz en iOS Safari dentro del clic del usuario
     unlockIosSpeech();
 
+    const targetDesc = isEn() ? "inglés americano natural" : "portugués de Brasil natural";
     const sysPrompt =
       `${getSkillPrompt()}\n\nEstudiante: ${progress.usuario}.\n${scenario.prompt}\n\n` +
       `RESPONDE SIEMPRE EN JSON VÁLIDO CON ESTAS 4 CLAVES:\n` +
-      `{"habla_pt":"1-3 frases cortas habladas en portugués de Brasil natural sin emojis","traduccion_es":"traducción al español","correccion":"corrección breve y amable en español si hubo portuñol/error o cadena vacía","sugerencia_pt":"frase corta sugerida en portugués para que el estudiante responda"}`;
+      `{"habla_pt":"1-3 frases cortas habladas en ${targetDesc} sin emojis","traduccion_es":"traducción al español","correccion":"corrección breve y amable en español si hubo error o cadena vacía","sugerencia_pt":"frase corta sugerida en ${langShort()} para que el estudiante responda"}`;
 
     callSession = {
       scenario,
@@ -969,7 +1122,7 @@
       <div class="call-stage-mini">
         ${renderMascotSVG(68, "idle", "call-live-mascot")}
         <div style="flex:1">
-          <div style="font-weight:800;font-size:14px">${scenario.icono} @professor-portugues-br</div>
+          <div style="font-weight:800;font-size:14px">${scenario.icono} ${profHandle()}</div>
           <div id="call-status" style="font-size:12px;color:var(--cyan);font-weight:700;margin-top:2px">📞 Conectando llamada...</div>
           <div id="call-wave" class="wave-box processing" style="height:26px;margin:4px 0 0;justify-content:flex-start">
             ${Array.from({ length: 12 }, (_, i) => `<span class="wave-bar" style="animation-delay:${i * 0.06}s"></span>`).join("")}
@@ -977,11 +1130,11 @@
         </div>
       </div>
 
-      <div id="call-coach" class="coach-banner">💡 Escucha al profesor y pulsa 🎙️ para responder hablando en portugués.</div>
+      <div id="call-coach" class="coach-banner">💡 Escucha al profesor y pulsa 🎙️ para responder hablando en ${langShort()}.</div>
       <div id="call-chat" class="call-chat"></div>
 
       <div class="call-input-bar">
-        <input id="call-text-in" class="pt-input" style="padding:10px 12px;font-size:14px" placeholder="O escribe en portugués..." />
+        <input id="call-text-in" class="pt-input" style="padding:10px 12px;font-size:14px" placeholder="O escribe en ${langShort()}..." />
         <button id="call-text-send" class="btn-3d" style="padding:10px 14px;font-size:13px">Enviar</button>
       </div>
 
@@ -1038,7 +1191,7 @@
       <div class="bubble ${m.role}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
           <span style="font-size:10px;font-weight:900;color:${m.role === "prof" ? "#22C55E" : "#FF4D6D"}">
-            ${m.role === "prof" ? "🇧🇷 @professor-portugues-br" : "🎙️ Tú"}
+            ${m.role === "prof" ? `${langFlag()} ${profHandle()}` : "🎙️ Tú"}
           </span>
           ${m.role === "prof" ? `
             <span style="display:flex;gap:4px">
@@ -1106,7 +1259,7 @@
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     callSession.recording = true;
     wave.className = "wave-box recording";
-    st.textContent = "🎙️ Te escucho... habla en portugués";
+    st.textContent = `🎙️ Te escucho... habla en ${langShort()}`;
     st.style.color = "var(--scarlet-glow)";
     mic.textContent = "⏹️ DETENER Y ENVIAR";
 
@@ -1163,7 +1316,7 @@
     mic.disabled = true;
     mic.textContent = "🧠 PENSANDO...";
     wave.className = "wave-box processing";
-    st.textContent = "🧠 @professor-portugues-br respondiendo...";
+    st.textContent = `🧠 ${profHandle()} respondiendo...`;
     st.style.color = "var(--cyan)";
 
     callGeminiProfessor(callSession.contents, callSession.sysPrompt).then((reply) => {
@@ -1306,7 +1459,7 @@
       }
       recording = true;
       wave.className = "wave-box recording";
-      st.textContent = "🎙️ Escuchando tu portugués...";
+      st.textContent = `🎙️ Escuchando tu ${langShort()}...`;
       st.style.color = "var(--scarlet-glow)";
       btn.textContent = "⏹️ DETENER Y EVALUAR";
 
@@ -1582,21 +1735,22 @@
     s.speakRes = null;
 
     const pct = Math.min(100, Math.round((100 * s.completed) / Math.max(1, s.initialTotal)));
+    const langUp = isEn() ? "INGLÉS" : "PORTUGUÉS";
     const badgeMap = {
       opcion_multiple: "ELIGE LA TRADUCCIÓN CORRECTA",
-      banco_palabras: "ARMA LA FRASE EN PORTUGUÉS",
-      parejas: "UNE PORTUGUÉS CON ESPAÑOL",
+      banco_palabras: `ARMA LA FRASE EN ${langUp}`,
+      parejas: `UNE ${langUp} CON ESPAÑOL`,
       hablar: "🎙️ PRONUNCIACIÓN CON MICRÓFONO",
       escucha_escribe: "🎧 ESCUCHA Y ESCRIBE",
-      escribir: "✍️ ESCRIBE EN PORTUGUÉS"
+      escribir: `✍️ ESCRIBE EN ${langUp}`
     };
     const isRetry = s.requeued.has(ex.id);
     const badge = (isRetry ? "🔁 INTÉNTALO DE NUEVO · " : "") + (badgeMap[ex.tipo] || "EJERCICIO");
 
     const promptMain = ex.tipo === "escucha_escribe"
-      ? "🎧 Escucha el audio en portugués"
+      ? `🎧 Escucha el audio en ${langShort()}`
       : ex.tipo === "parejas"
-        ? "Toca cada pareja portugués ↔ español"
+        ? `Toca cada pareja ${langShort()} ↔ español`
         : (ex.texto_origen || "");
 
     const ov = document.getElementById("overlay-screen");
@@ -1828,9 +1982,11 @@
   }
 
   function mountTextInput(area) {
-    const accents = ["ã", "õ", "ç", "á", "é", "ê", "í", "ó", "ô", "ú", "â"];
+    const accents = isEn()
+      ? ["'", "I'm", "don't", "can't", "it's", "you're", "I'll"]
+      : ["ã", "õ", "ç", "á", "é", "ê", "í", "ó", "ô", "ú", "â"];
     area.innerHTML = `
-      <input id="ex-text" class="pt-input" placeholder="Escribe tu respuesta en portugués..." autocomplete="off" autocapitalize="sentences" />
+      <input id="ex-text" class="pt-input" placeholder="Escribe tu respuesta en ${langShort()}..." autocomplete="off" autocapitalize="sentences" />
       <div class="accent-bar">${accents.map((c) => `<button class="accent-key" data-ch="${c}">${c}</button>`).join("")}</div>
     `;
     const inp = document.getElementById("ex-text");
@@ -1936,13 +2092,13 @@
     }
     addXpAndTouchStreak(totalXp);
     playSfx("complete");
-    speakPt("Parabéns! Lição concluída com sucesso!", false);
+    speakPt(isEn() ? "Awesome! Lesson completed!" : "Parabéns! Lição concluída com sucesso!", false);
 
     const ov = document.getElementById("overlay-screen");
     ov.innerHTML = `
       <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
         ${renderMascotSVG(140, "celebrate")}
-        <h2 style="color:var(--gold);margin:12px 0 4px">🎉 ¡PARABÉNS!</h2>
+        <h2 style="color:var(--gold);margin:12px 0 4px">${isEn() ? "🎉 AWESOME!" : "🎉 ¡PARABÉNS!"}</h2>
         <p style="color:var(--text-sec);font-size:14px;margin:0 0 20px">${escHtml(s.lesson.titulo)} completada${s.practiceMode ? " · ❤️ +2 Corazones" : ""}</p>
         <div class="stats-grid" style="width:100%">
           <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${totalXp}</div></div>
@@ -1961,6 +2117,7 @@
     document.querySelectorAll(".nav-item").forEach((btn) => {
       btn.addEventListener("click", () => showTab(btn.dataset.tab));
     });
+    document.getElementById("btn-lang-switch")?.addEventListener("click", openLanguagePickerModal);
 
     if ("speechSynthesis" in window) {
       window.speechSynthesis.getVoices();
@@ -1972,18 +2129,23 @@
     }
 
     try {
-      const [lResp, sResp] = await Promise.all([
+      const [ptResp, enResp, sResp] = await Promise.all([
         fetch("./data/lecciones.json"),
+        fetch("./data/lecciones_en.json"),
         fetch("./data/professor_skill.json")
       ]);
-      curriculum = await lResp.json();
+      curricula.pt = await ptResp.json();
+      curricula.en = await enResp.json();
+      curriculum = curricula[activeLang] || curricula.pt;
       const sData = await sResp.json();
       if (sData?.default_skill) defaultSkillText = sData.default_skill;
+      if (sData?.default_skill_en) defaultSkillTextEn = sData.default_skill_en;
     } catch (err) {
       document.getElementById("main-view").innerHTML = `<div class="card">⚠️ Error cargando lecciones: ${escHtml(err.message)}</div>`;
       return;
     }
 
+    updateLangButtonHud();
     updateHud();
     showTab("mapa");
   }

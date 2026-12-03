@@ -7,11 +7,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="CrisFala" />
-  <title>CrisFala · Portugués de Brasil</title>
+  <title>CrisFala · Portugués e Inglés</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=5" />
+  <link rel="stylesheet" href="./styles.css?v=6" />
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -19,7 +19,7 @@
     <header id="top-hud" class="top-hud">
       <div class="hud-brand">
         <span class="brand-cris">Cris</span><span class="brand-fala">Fala</span>
-        <span class="brand-flag">🇧🇷</span>
+        <button id="btn-lang-switch" class="lang-switch-btn" type="button" title="Cambiar idioma">🇧🇷 PT ▾</button>
       </div>
       <div class="hud-pills">
         <span id="hud-streak" class="hud-pill streak">🔥 0</span>
@@ -65,6 +65,6 @@
   <!-- Toast Notification -->
   <div id="toast" class="toast hidden"></div>
 
-  <script src="./app.js?v=5"></script>
+  <script src="./app.js?v=6"></script>
 </body>
 </html>

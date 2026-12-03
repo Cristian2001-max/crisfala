@@ -93,6 +93,59 @@ button, input, textarea, select {
   margin-left: 4px;
 }
 
+.lang-switch-btn {
+  margin-left: 8px;
+  padding: 5px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text);
+  font-size: 12px;
+  font-weight: 800;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+}
+.lang-switch-btn:active { transform: scale(0.95); }
+
+.lang-segmented {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+.lang-seg-btn {
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1.5px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-sec);
+  font-size: 13px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: all 0.18s ease;
+}
+.lang-seg-btn.active-pt {
+  background: rgba(196, 30, 58, 0.22);
+  border-color: var(--scarlet-bright);
+  color: #FFFFFF;
+}
+.lang-seg-btn.active-en {
+  background: rgba(37, 99, 235, 0.22);
+  border-color: #3B82F6;
+  color: #FFFFFF;
+}
+.lang-seg-count {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.85;
+}
+
 .hud-pills {
   display: flex;
   gap: 6px;
