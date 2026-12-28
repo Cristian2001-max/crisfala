@@ -1,12 +1,12 @@
 {
-  "name": "CrisFala · Portugués de Brasil",
+  "name": "CrisFala · Portugués e Inglés",
   "short_name": "CrisFala",
-  "description": "Aprende Portugués de Brasil con 10 unidades, 90 niveles, pronunciación y llamada IA con @professor-portugues-br.",
+  "description": "Aprende Portugués de Brasil e Inglés (EE.UU.) con 180 niveles interactivos, estudio de voz y llamadas IA en tiempo real.",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0D0F14",
+  "background_color": "#0B0D13",
   "theme_color": "#C41E3A",
   "lang": "es",
   "icons": [

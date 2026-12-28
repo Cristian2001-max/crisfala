@@ -1,4 +1,4 @@
-/* CrisFala PWA v4.0 — Portugués de Brasil (Edición Escarlata)
+/* CrisFala PWA v8.0 — Portugués de Brasil & Inglés (EE.UU.)
  * 100% estática para GitHub Pages + iPhone Safari (PWA)
  * SEGURIDAD: Ninguna API Key está incluida en el código; el usuario la guarda
  * manualmente en su propio dispositivo (localStorage).
@@ -163,9 +163,16 @@
     return n;
   }
 
+  function syncThemeForLang() {
+    document.documentElement.setAttribute("data-lang", activeLang);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute("content", isEn() ? "#1D4ED8" : "#C41E3A");
+  }
+
   function updateLangButtonHud() {
     const b = document.getElementById("btn-lang-switch");
     if (b) b.textContent = isEn() ? "🇺🇸 EN ▾" : "🇧🇷 PT ▾";
+    syncThemeForLang();
   }
 
   function switchLanguage(code) {
@@ -730,11 +737,75 @@
     });
     const main = document.getElementById("main-view");
     main.scrollTop = 0;
+    main.classList.remove("view-animate");
+    void main.offsetWidth;
+    main.classList.add("view-animate");
     if (tab === "mapa") renderMapView(main);
     else if (tab === "llamada") renderCallLobby(main);
     else if (tab === "hablar") renderVoiceStudio(main);
     else if (tab === "glosario") renderGlossaryView(main);
     else if (tab === "perfil") renderProfileView(main);
+  }
+
+  function renderDailyGoalRing() {
+    const goal = Math.max(10, progress.metaDiaria || 50);
+    const ratio = Math.min(1, (progress.xpHoy || 0) / goal);
+    const radius = 26;
+    const circ = 2 * Math.PI * radius;
+    const offset = circ * (1 - ratio);
+    const met = ratio >= 1;
+    return `
+      <div class="daily-ring-wrap ${met ? "goal-met" : ""}" title="Meta diaria: ${progress.xpHoy}/${goal} XP">
+        <svg class="daily-ring-svg" viewBox="0 0 64 64" aria-hidden="true">
+          <circle class="daily-ring-bg" cx="32" cy="32" r="${radius}" />
+          <circle class="daily-ring-fg" cx="32" cy="32" r="${radius}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${offset.toFixed(1)}" />
+        </svg>
+        <div class="daily-ring-label">
+          <span class="daily-ring-val">${met ? "✓" : `${progress.xpHoy}`}</span>
+          <span class="daily-ring-sub">${met ? "META" : `/${goal}`}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildPathSvgTrail(lecciones, offsets, nextId) {
+    if (!lecciones || lecciones.length < 2) return "";
+    const rowStep = 140;
+    const startY = 60;
+    const pts = lecciones.map((l, idx) => {
+      const ox = idx === lecciones.length - 1 ? 0 : offsets[idx % offsets.length];
+      return {
+        x: 160 + ox,
+        y: startY + idx * rowStep,
+        done: Boolean(progress.leccionesCompletadas[l.id]),
+        isNext: l.id === nextId
+      };
+    });
+    const totalH = startY + (lecciones.length - 1) * rowStep + 60;
+    const segments = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const midY = (a.y + b.y) / 2;
+      const d = `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`;
+      const lit = a.done && (b.done || b.isNext);
+      segments.push(
+        lit
+          ? `<path d="${d}" fill="none" stroke="url(#trail-lit)" stroke-width="5" stroke-linecap="round" opacity="0.85" />`
+          : `<path d="${d}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4" stroke-dasharray="8 8" stroke-linecap="round" />`
+      );
+    }
+    return `
+      <svg class="path-svg-trail" viewBox="0 0 320 ${totalH}" preserveAspectRatio="none" aria-hidden="true">
+        <defs>
+          <linearGradient id="trail-lit" x1="0%" y1="0%" x2="0%" y2="100%">
+            <stop offset="0%" stop-color="#FBBF24" />
+            <stop offset="100%" stop-color="${isEn() ? "#60A5FA" : "#FF5C7A"}" />
+          </linearGradient>
+        </defs>
+        ${segments.join("")}
+      </svg>
+    `;
   }
 
   // ==================== TAB 1: MAPA (10 UNIDADES · 90 NIVELES) ====================
@@ -757,11 +828,11 @@
 
     let html = `
       <div class="lang-segmented">
-        <button id="seg-lang-pt" class="lang-seg-btn ${!isEn() ? "active-pt" : ""}">
+        <button id="seg-lang-pt" class="lang-seg-btn ${!isEn() ? "active-pt" : ""}" type="button">
           <span>🇧🇷 Portugués</span>
           <span class="lang-seg-count">${ptDone}/90</span>
         </button>
-        <button id="seg-lang-en" class="lang-seg-btn ${isEn() ? "active-en" : ""}">
+        <button id="seg-lang-en" class="lang-seg-btn ${isEn() ? "active-en" : ""}" type="button">
           <span>🇺🇸 Inglés</span>
           <span class="lang-seg-count">${enDone}/90</span>
         </button>
@@ -769,16 +840,17 @@
 
       <section class="card hero-card">
         <div class="hero-top">
-          ${renderMascotSVG(86, "idle", "hero-mascot")}
-          <div style="flex:1">
+          ${renderMascotSVG(82, "idle", "hero-mascot")}
+          <div style="flex:1;min-width:0">
             <h2 class="hero-title">${greet}</h2>
-            <p class="hero-sub">Progreso: <strong>${doneCount}/${flat.length} niveles</strong> (${pct}%) · Meta hoy: ${progress.xpHoy}/${progress.metaDiaria} XP</p>
+            <p class="hero-sub">Progreso: <strong>${doneCount}/${flat.length} niveles</strong> (${pct}%)</p>
             <div class="progress-track"><div class="progress-fill" style="width:${pct}%"></div></div>
           </div>
+          ${renderDailyGoalRing()}
         </div>
         <div class="hero-actions">
-          <button id="btn-hero-start" class="btn-3d">▶ CONTINUAR: ${escHtml(nextObj ? nextObj.titulo.toUpperCase() : "NIVEL 1")}</button>
-          <button id="btn-hero-call" class="btn-3d green">📞</button>
+          <button id="btn-hero-start" class="btn-3d" type="button">▶ CONTINUAR: ${escHtml(nextObj ? nextObj.titulo.toUpperCase() : "NIVEL 1")}</button>
+          <button id="btn-hero-call" class="btn-3d green" type="button" title="Llamada IA en vivo">📞</button>
         </div>
       </section>
 
@@ -786,7 +858,7 @@
         ${units.map((u) => {
           const d = u.lecciones.filter((l) => progress.leccionesCompletadas[l.id]).length;
           const act = u.id === expandedUnitId;
-          return `<button class="unit-chip ${act ? "active" : ""}" data-uid="${u.id}" style="${act ? `background:${u.color}` : ""}">
+          return `<button class="unit-chip ${act ? "active" : ""}" data-uid="${u.id}" type="button" style="${act ? `background:${u.color}` : ""}">
             ${u.icono} U${u.numero} (${d}/${u.lecciones.length})
           </button>`;
         }).join("")}
@@ -807,7 +879,7 @@
               <h3>${u.icono} UNIDAD ${u.numero} · ${escHtml(u.titulo)} <span class="unit-lvl-badge">${escHtml(u.nivel || "")}</span></h3>
               <p>${escHtml(u.descripcion)}</p>
             </div>
-            <button class="unit-toggle-btn" data-toggle-uid="${u.id}">
+            <button class="unit-toggle-btn" data-toggle-uid="${u.id}" type="button">
               ${isExp ? "▲ Abierta" : `▼ ${u.lecciones.length} niveles`}
             </button>
           </div>
@@ -816,12 +888,12 @@
       `;
 
       if (isExp) {
-        html += `<div class="path-container">`;
+        html += `<div class="path-container">${buildPathSvgTrail(u.lecciones, offsets, nextId)}`;
         u.lecciones.forEach((l, idx) => {
           const isDone = Boolean(progress.leccionesCompletadas[l.id]);
           const isNext = l.id === nextId;
           const ox = idx === u.lecciones.length - 1 ? 0 : offsets[idx % offsets.length];
-          const cls = isDone ? "done-node" : (isNext ? "active-node" : "");
+          const cls = isDone ? "done-node" : (isNext ? "active-node" : "locked-node");
           const ico = (isDone || isNext) ? l.icono : "🔒";
           const sub = isDone
             ? `⭐ ${progress.leccionesCompletadas[l.id].bestAccuracy}% · +${l.xp_recompensa} XP`
@@ -830,7 +902,7 @@
             <div class="path-node-row">
               <div class="node-cluster" style="transform:translateX(${ox}px)">
                 ${isNext ? `<div class="start-pill">★ EMPEZAR</div>` : ""}
-                <button class="node-btn ${cls}" data-lesson-id="${l.id}">
+                <button class="node-btn ${cls}" data-lesson-id="${l.id}" type="button">
                   <span class="node-ico">${ico}</span>
                   <span class="node-num">${isDone ? "✓" : `N${l.numero}`}</span>
                 </button>
@@ -904,13 +976,13 @@
       <h3 style="margin:6px 4px 10px;font-size:15px">🎬 Elige un escenario</h3>
       <div class="scenario-grid">
         ${scenarios.map((s) => `
-          <div class="card" style="margin-bottom:0">
+          <div class="card scenario-card" style="margin-bottom:0">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
               <strong>${s.icono} ${escHtml(s.titulo)}</strong>
-              <span style="font-size:10px;font-weight:800;color:var(--scarlet-glow);background:var(--bg-surface);padding:3px 8px;border-radius:8px">${escHtml(s.nivel)}</span>
+              <span class="scenario-badge">${escHtml(s.nivel)}</span>
             </div>
-            <p style="margin:6px 0 12px;font-size:12px;color:var(--text-sec)">${escHtml(s.desc)}</p>
-            <button class="btn-3d slate full" data-scenario-id="${s.id}">📞 Iniciar llamada aquí</button>
+            <p style="margin:7px 0 12px;font-size:12.5px;color:var(--text-sec);line-height:1.4">${escHtml(s.desc)}</p>
+            <button class="btn-3d slate full" data-scenario-id="${s.id}" type="button">📞 Iniciar llamada aquí</button>
           </div>
         `).join("")}
       </div>
@@ -1201,7 +1273,7 @@
     box.innerHTML = callSession.messages.map((m, idx) => `
       <div class="bubble ${m.role}">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:3px">
-          <span style="font-size:10px;font-weight:900;color:${m.role === "prof" ? "#22C55E" : "#FF4D6D"}">
+          <span style="font-size:10px;font-weight:900;color:${m.role === "prof" ? "#22C55E" : "var(--accent-glow)"}">
             ${m.role === "prof" ? `${langFlag()} ${profHandle()}` : "🎙️ Tú"}
           </span>
           ${m.role === "prof" ? `
@@ -1407,40 +1479,41 @@
     studioState.phraseIdx = ((studioState.phraseIdx % phrases.length) + phrases.length) % phrases.length;
     const p = phrases[studioState.phraseIdx];
 
+    const totalAllPhrases = speakingPhrases(0).length;
     container.innerHTML = `
       <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px">
         <select id="studio-unit" class="pt-input" style="padding:10px;font-size:13px">
-          <option value="0" ${studioState.unitIdx === 0 ? "selected" : ""}>Todas las unidades (90 frases)</option>
+          <option value="0" ${studioState.unitIdx === 0 ? "selected" : ""}>Todas las unidades (${totalAllPhrases} frases)</option>
           ${units.map((u, i) => `<option value="${i + 1}" ${studioState.unitIdx === i + 1 ? "selected" : ""}>U${u.numero}: ${escHtml(u.titulo)}</option>`).join("")}
         </select>
         <span style="font-size:12px;font-weight:800;color:var(--text-sec);white-space:nowrap">${studioState.phraseIdx + 1}/${phrases.length}</span>
       </div>
 
-      <section class="card" style="text-align:center;border-color:var(--scarlet-dark)">
-        <div style="font-size:11px;font-weight:900;color:var(--scarlet-glow);margin-bottom:8px">${escHtml(p.unit.toUpperCase())}</div>
+      <section class="card" style="text-align:center;border-color:var(--accent-border)">
+        <div style="font-size:11px;font-weight:900;color:var(--accent-glow);letter-spacing:0.35px;margin-bottom:8px">${langFlag()} ${escHtml(p.unit.toUpperCase())}</div>
         ${renderMascotSVG(98, "idle", "studio-mascot")}
-        <h2 style="margin:10px 0 6px;font-size:20px">${escHtml(p.pt)}</h2>
+        <h2 style="margin:10px 0 6px;font-size:20px;line-height:1.3">${escHtml(p.pt)}</h2>
         <div style="font-size:13px;color:var(--text-sec)">🇪🇸 ${escHtml(p.es)}</div>
-        ${p.fon ? `<div style="font-size:12px;color:var(--gold);font-weight:700;margin-top:5px">🗣️ ${escHtml(p.fon)}</div>` : ""}
+        ${p.fon ? `<div class="prompt-phonetic" style="margin-top:8px">🗣️ ${escHtml(p.fon)}</div>` : ""}
 
         <div style="display:flex;justify-content:center;gap:8px;margin-top:14px">
-          <button id="st-play" class="btn-ghost">🔊 Escuchar</button>
-          <button id="st-slow" class="btn-ghost">🐢 Lento</button>
+          <button id="st-play" class="btn-ghost accent-btn" type="button">🔊 Escuchar</button>
+          <button id="st-slow" class="btn-ghost" type="button">🐢 Lento</button>
         </div>
 
         <div id="st-wave" class="wave-box">
           ${Array.from({ length: 15 }, (_, i) => `<span class="wave-bar" style="animation-delay:${i * 0.05}s"></span>`).join("")}
         </div>
-        <div id="st-status" style="font-size:12px;color:var(--text-sec);min-height:20px">Pulsa el botón rojo y pronuncia la frase 🎙️</div>
+        <div id="st-status" style="font-size:12px;color:var(--text-sec);min-height:20px">Pulsa el micrófono y pronuncia la frase 🎙️</div>
         <div id="st-words" class="word-pills"></div>
 
-        <button id="st-mic" class="btn-3d full" style="margin-top:12px">🎙️ PULSAR PARA HABLAR</button>
+        <button id="st-mic" class="btn-3d full" style="margin-top:12px" type="button">🎙️ PULSAR PARA HABLAR</button>
 
         <div style="display:flex;justify-content:space-between;gap:10px;margin-top:12px">
-          <button id="st-prev" class="btn-ghost" style="flex:1">← Anterior</button>
-          <button id="st-next" class="btn-ghost" style="flex:1">Siguiente →</button>
+          <button id="st-prev" class="btn-ghost" style="flex:1" type="button">← Anterior</button>
+          <button id="st-next" class="btn-ghost" style="flex:1" type="button">Siguiente →</button>
         </div>
-        ${p.tip ? `<p style="margin:12px 0 0;font-size:12px;color:var(--text-sec)">💡 ${escHtml(p.tip)}</p>` : ""}
+        ${p.tip ? `<p style="margin:12px 0 0;font-size:12px;color:var(--text-sec);line-height:1.4">💡 ${escHtml(p.tip)}</p>` : ""}
       </section>
     `;
 
@@ -1534,9 +1607,10 @@
       }
     }
 
+    const sampleTerms = isEn() ? "coffee, flight, thanks" : "pix, praia, saudade";
     container.innerHTML = `
       <div style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px">
-        <input id="gl-search" class="pt-input" style="padding:11px 14px;font-size:14px" placeholder="🔍 Buscar entre ${entries.length} frases (ej: pix, praia, saudade)..." />
+        <input id="gl-search" class="pt-input" style="padding:11px 14px;font-size:14px" placeholder="🔍 Buscar entre ${entries.length} frases (ej: ${sampleTerms})..." />
         <select id="gl-unit" class="pt-input" style="padding:10px;font-size:13px">
           <option value="0">Todas las unidades (${entries.length})</option>
           ${units.map((u) => `<option value="${u.numero}">Unidad ${u.numero}: ${escHtml(u.titulo)}</option>`).join("")}
@@ -1555,18 +1629,35 @@
       );
       const shown = filtered.slice(0, limit);
       const list = document.getElementById("gl-list");
+      if (!filtered.length) {
+        list.innerHTML = `
+          <div class="empty-state">
+            <div class="empty-state-ico">🔎</div>
+            <h4 class="empty-state-title">No se encontraron frases</h4>
+            <p class="empty-state-sub">Prueba con otra palabra o selecciona todas las unidades.</p>
+            <button id="gl-reset" class="btn-ghost" type="button">Limpiar búsqueda</button>
+          </div>
+        `;
+        document.getElementById("gl-reset")?.addEventListener("click", () => {
+          document.getElementById("gl-search").value = "";
+          document.getElementById("gl-unit").value = "0";
+          limit = 30;
+          renderList();
+        });
+        return;
+      }
       list.innerHTML = shown.map((item, i) => `
         <div class="gl-card">
-          <div style="flex:1">
-            <div style="font-size:14px;font-weight:800">🇧🇷 ${escHtml(item.pt)}</div>
-            <div style="font-size:12px;color:var(--text-sec);margin-top:2px">${escHtml(item.es)} · <span style="color:var(--text-muted)">${escHtml(item.unit)}</span></div>
+          <div style="flex:1;min-width:0">
+            <div style="font-size:14px;font-weight:800">${langFlag()} ${escHtml(item.pt)}</div>
+            <div style="font-size:12px;color:var(--text-sec);margin-top:3px">${escHtml(item.es)} · <span style="color:var(--text-muted)">${escHtml(item.unit)}</span></div>
           </div>
-          <div style="display:flex;gap:5px">
-            <button class="btn-ghost" data-gl-play="${i}" style="background:var(--scarlet);border-color:var(--scarlet)">🔊</button>
-            <button class="btn-ghost" data-gl-slow="${i}">🐢</button>
+          <div style="display:flex;gap:5px;flex-shrink:0">
+            <button class="btn-ghost accent-btn" data-gl-play="${i}" type="button" title="Escuchar">🔊</button>
+            <button class="btn-ghost" data-gl-slow="${i}" type="button" title="Escuchar lento">🐢</button>
           </div>
         </div>
-      `).join("") + (filtered.length > shown.length ? `<button id="gl-more" class="btn-3d slate full">Mostrar más (${filtered.length - shown.length} restantes)</button>` : "");
+      `).join("") + (filtered.length > shown.length ? `<button id="gl-more" class="btn-3d slate full" type="button">Mostrar más (${filtered.length - shown.length} restantes)</button>` : "");
 
       list.querySelectorAll("[data-gl-play]").forEach((b) => { b.onclick = () => speakPt(shown[Number(b.dataset.glPlay)].pt, false); });
       list.querySelectorAll("[data-gl-slow]").forEach((b) => { b.onclick = () => speakPt(shown[Number(b.dataset.glSlow)].pt, true); });
@@ -1581,6 +1672,11 @@
   // ==================== TAB 5: PERFIL + GEMINI API KEY PRIVADA ====================
   function renderProfileView(container) {
     const lg = currentLeague();
+    const lgIdx = LEAGUES.indexOf(lg);
+    const nextLg = LEAGUES[lgIdx + 1] || null;
+    const lgPct = nextLg
+      ? Math.min(100, Math.round((100 * (progress.xp - lg.minXp)) / Math.max(1, nextLg.minXp - lg.minXp)))
+      : 100;
     const acc = progress.totalEjercicios > 0 ? Math.round((100 * progress.totalAciertos) / progress.totalEjercicios) : 100;
     const savedKey = getApiKey();
     const masked = savedKey ? `${savedKey.slice(0, 6)}••••••••${savedKey.slice(-4)}` : "No configurada aún";
@@ -1594,20 +1690,23 @@
       </div>
 
       <!-- Tarjeta Segura de API Key para iPhone -->
-      <section class="card" style="border-color:var(--scarlet-dark)">
-        <h3 style="margin:0 0 6px;font-size:15px">🔑 Clave API de Gemini (Privada en tu iPhone)</h3>
-        <p style="margin:0 0 10px;font-size:12px;color:var(--text-sec);line-height:1.4">
-          Para proteger tu cuenta, el código público en GitHub <strong>no contiene ninguna clave</strong>. Pégala aquí manualmente: se guarda únicamente en la memoria local de este teléfono para habilitar las llamadas con <strong>@professor-portugues-br</strong>.
+      <section class="card" style="border-color:var(--accent-border)">
+        <h3 style="margin:0 0 6px;font-size:15px">🔑 Clave API de Gemini (Privada en tu dispositivo)</h3>
+        <p style="margin:0 0 10px;font-size:12px;color:var(--text-sec);line-height:1.45">
+          Para proteger tu cuenta, el código público en GitHub <strong>no contiene ninguna clave</strong>. Pégala aquí manualmente: se guarda únicamente en la memoria local de este dispositivo para habilitar las llamadas con <strong>${profHandle()}</strong>.
         </p>
-        <div style="font-size:12px;margin-bottom:8px;color:${savedKey ? "var(--success)" : "var(--gold)"}">
+        <div style="font-size:12px;margin-bottom:9px;color:${savedKey ? "var(--success)" : "var(--gold-bright)"}">
           Estado actual: <strong>${escHtml(masked)}</strong>
         </div>
-        <input id="api-key-input" type="password" class="pt-input" style="padding:11px;font-size:14px" placeholder="Pega tu clave AIza... aquí" value="" autocomplete="off" />
+        <div class="input-with-action">
+          <input id="api-key-input" type="password" class="pt-input" style="padding:11px 44px 11px 13px;font-size:14px" placeholder="Pega tu clave AIza... aquí" value="" autocomplete="off" />
+          <button id="btn-toggle-key-vis" class="input-eye-btn" type="button" title="Mostrar u ocultar clave" aria-label="Mostrar u ocultar clave">👁️</button>
+        </div>
         <div id="api-test-status" style="font-size:12px;margin-top:8px;color:var(--text-sec)"></div>
         <div style="display:flex;gap:8px;margin-top:10px">
-          <button id="btn-save-key" class="btn-3d" style="flex:1">💾 Guardar</button>
-          <button id="btn-test-key" class="btn-3d green">🧪 Probar</button>
-          <button id="btn-clear-key" class="btn-ghost">🗑️</button>
+          <button id="btn-save-key" class="btn-3d" style="flex:1" type="button">💾 Guardar</button>
+          <button id="btn-test-key" class="btn-3d green" type="button">🧪 Probar</button>
+          <button id="btn-clear-key" class="btn-ghost" type="button" title="Eliminar clave">🗑️</button>
         </div>
       </section>
 
@@ -1617,19 +1716,23 @@
         <p style="margin:0 0 12px;font-size:12px;color:var(--text-sec)">
           Errores acumulados por reforzar: <strong>${Object.keys(progress.erroresFrecuentes).length}</strong> · Corazones: <strong>❤️ ${progress.corazones}/5</strong>
         </p>
-        <button id="btn-start-review" class="btn-3d green full">❤️ Practicar Repaso (+2 Corazones)</button>
+        <button id="btn-start-review" class="btn-3d green full" type="button">❤️ Practicar Repaso (+2 Corazones)</button>
       </section>
 
       <!-- Ajustes & Ligas -->
       <section class="card">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-size:14px;font-weight:700">🔔 Efectos de sonido</span>
-          <button id="btn-toggle-sfx" class="btn-ghost">${progress.sfxEnabled ? "Activados ✓" : "Silenciados"}</button>
+          <button id="btn-toggle-sfx" class="btn-ghost" type="button">${progress.sfxEnabled ? "Activados ✓" : "Silenciados"}</button>
         </div>
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
-          <strong style="font-size:13px">🏆 Escalera de Ligas</strong>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
+            <strong style="font-size:13px">🏆 Escalera de Ligas</strong>
+            <span style="font-size:11px;color:var(--text-sec)">${nextLg ? `Faltan ${Math.max(0, nextLg.minXp - progress.xp)} XP para ${nextLg.icon} ${nextLg.name}` : "👑 ¡Liga máxima alcanzada!"}</span>
+          </div>
+          <div class="progress-track" style="margin:6px 0 10px"><div class="progress-fill" style="width:${lgPct}%"></div></div>
           ${LEAGUES.map((l) => `
-            <div style="display:flex;justify-content:space-between;font-size:13px;padding:6px 0;color:${progress.xp >= l.minXp ? l.color : "var(--text-muted)"}">
+            <div class="league-row ${l.name === lg.name ? "current" : ""}" style="color:${progress.xp >= l.minXp ? l.color : "var(--text-muted)"}">
               <span>${l.icon} ${l.name}</span>
               <span>Desde ${l.minXp} XP ${progress.xp >= l.minXp ? "✓" : ""}</span>
             </div>
@@ -1637,6 +1740,15 @@
         </div>
       </section>
     `;
+
+    document.getElementById("btn-toggle-key-vis").onclick = () => {
+      const inp = document.getElementById("api-key-input");
+      const btn = document.getElementById("btn-toggle-key-vis");
+      if (!inp || !btn) return;
+      const show = inp.type === "password";
+      inp.type = show ? "text" : "password";
+      btn.textContent = show ? "🙈" : "👁️";
+    };
 
     document.getElementById("btn-save-key").onclick = async () => {
       const val = document.getElementById("api-key-input").value.trim();
@@ -1767,28 +1879,28 @@
     const ov = document.getElementById("overlay-screen");
     ov.innerHTML = `
       <div class="lesson-header">
-        <button id="ex-close" class="close-circle">✕</button>
+        <button id="ex-close" class="close-circle" type="button" aria-label="Salir de la lección">✕</button>
         <div class="progress-track" style="flex:1;margin:0;height:12px">
           <div class="progress-fill" style="width:${pct}%"></div>
         </div>
-        ${s.combo >= 2 ? `<span style="font-size:12px;font-weight:900;color:#FB923C">🔥x${s.combo}</span>` : ""}
-        <span id="ex-hearts" style="font-size:14px;font-weight:900;color:var(--scarlet-glow)">${s.practiceMode ? "♾️" : `❤️ ${progress.corazones}`}</span>
+        ${s.combo >= 2 ? `<span class="combo-pill">🔥 x${s.combo}</span>` : ""}
+        <span id="ex-hearts" style="font-size:14px;font-weight:900;color:#FB7185">${s.practiceMode ? "♾️" : `❤️ ${progress.corazones}`}</span>
       </div>
 
       <div class="lesson-body">
-        <div class="ex-badge" style="${isRetry ? "color:var(--gold)" : ""}">${badge}</div>
+        <div class="ex-badge ${isRetry ? "retry" : ""}">${badge}</div>
         <h2 class="ex-question">${escHtml(ex.instruccion)}</h2>
 
         <div class="prompt-bubble">
           ${renderMascotSVG(68, "idle", "ex-mascot")}
-          <div style="flex:1">
+          <div style="flex:1;min-width:0">
             <div class="prompt-main">${escHtml(promptMain)}</div>
             ${ex.traduccion ? `<div class="prompt-sub">🇪🇸 ${escHtml(ex.traduccion)}</div>` : ""}
             ${ex.fonetica ? `<div class="prompt-phonetic">🗣️ ${escHtml(ex.fonetica)}</div>` : ""}
             ${ex.audio_pt ? `
               <div class="audio-btns">
-                <button id="ex-play" class="btn-ghost" style="background:var(--scarlet);border-color:var(--scarlet)">🔊 Escuchar</button>
-                <button id="ex-slow" class="btn-ghost">🐢 Lento</button>
+                <button id="ex-play" class="btn-ghost accent-btn" type="button">🔊 Escuchar</button>
+                <button id="ex-slow" class="btn-ghost" type="button">🐢 Lento</button>
               </div>
             ` : ""}
           </div>
@@ -1799,8 +1911,8 @@
 
       <div id="ex-footer" class="lesson-footer">
         <div class="footer-row">
-          <button id="ex-skip" class="btn-ghost" style="min-width:110px">${ex.tipo === "hablar" ? "🔇 No puedo hablar" : "Saltar"}</button>
-          <button id="ex-check" class="btn-3d" style="flex:1" disabled>COMPROBAR</button>
+          <button id="ex-skip" class="btn-ghost" style="min-width:110px" type="button">${ex.tipo === "hablar" ? "🔇 No puedo hablar" : "Saltar"}</button>
+          <button id="ex-check" class="btn-3d" style="flex:1" type="button" disabled>COMPROBAR</button>
         </div>
       </div>
     `;
@@ -2065,8 +2177,9 @@
 
     const footer = document.getElementById("ex-footer");
     footer.className = `lesson-footer ${ok ? "fb-ok" : "fb-bad"}`;
+    const praise = isEn() ? "Awesome!" : "¡Muito bem!";
     const title = ok
-      ? (accentWarn ? `✅ ¡Muito bem! (Ojo con la tilde: ${ex.respuesta_correcta})` : (s.combo >= 3 ? `✅ ¡Muito bem! 🔥 Racha x${s.combo}` : "✅ ¡Muito bem! Correcto"))
+      ? (accentWarn ? `✅ ${praise} (Ojo con la tilde: ${ex.respuesta_correcta})` : (s.combo >= 3 ? `✅ ${praise} 🔥 Racha x${s.combo}` : `✅ ${praise} Correcto`))
       : (skipped ? `❌ Saltado · Respuesta: ${ex.respuesta_correcta || ""}` : `❌ Respuesta correcta: ${ex.respuesta_correcta || ""}`);
 
     footer.innerHTML = `
@@ -2105,19 +2218,28 @@
     playSfx("complete");
     speakPt(isEn() ? "Awesome! Lesson completed!" : "Parabéns! Lição concluída com sucesso!", false);
 
+    const confettiColors = ["#FBBF24", "#22C55E", "#38BDF8", "#FF5C7A", "#A855F7", "#FFFFFF"];
+    const confettiHtml = Array.from({ length: 24 }, (_, i) => {
+      const left = ((i * 19) % 94) + 3;
+      const delay = ((i % 7) * 0.14).toFixed(2);
+      const color = confettiColors[i % confettiColors.length];
+      return `<span class="confetti-dot" style="left:${left}%;background:${color};animation-delay:${delay}s"></span>`;
+    }).join("");
+
     const ov = document.getElementById("overlay-screen");
     ov.innerHTML = `
-      <div style="flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center">
-        ${renderMascotSVG(140, "celebrate")}
-        <h2 style="color:var(--gold);margin:12px 0 4px">${isEn() ? "🎉 AWESOME!" : "🎉 ¡PARABÉNS!"}</h2>
+      <div class="victory-stage">
+        <div class="confetti-layer" aria-hidden="true">${confettiHtml}</div>
+        ${renderMascotSVG(144, "celebrate")}
+        <h2 style="color:var(--gold-bright);font-size:26px;letter-spacing:-0.4px;margin:14px 0 4px">${isEn() ? "🎉 AWESOME!" : "🎉 ¡PARABÉNS!"}</h2>
         <p style="color:var(--text-sec);font-size:14px;margin:0 0 20px">${escHtml(s.lesson.titulo)} completada${s.practiceMode ? " · ❤️ +2 Corazones" : ""}</p>
         <div class="stats-grid" style="width:100%">
           <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${totalXp}</div></div>
           <div class="stat-tile"><div class="stat-lbl">PRECISIÓN</div><div class="stat-val" style="color:var(--success)">${acc}%</div></div>
-          <div class="stat-tile"><div class="stat-lbl">TIEMPO</div><div class="stat-val" style="color:var(--gold)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
+          <div class="stat-tile"><div class="stat-lbl">TIEMPO</div><div class="stat-val" style="color:var(--gold-bright)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
           <div class="stat-tile"><div class="stat-lbl">RACHA</div><div class="stat-val" style="color:#FB923C">🔥 ${progress.rachaDias}</div></div>
         </div>
-        <button id="vic-done" class="btn-3d full" style="margin-top:10px">VOLVER AL MAPA →</button>
+        <button id="vic-done" class="btn-3d full" style="margin-top:10px" type="button">VOLVER AL MAPA →</button>
       </div>
     `;
     document.getElementById("vic-done").onclick = closeLesson;
@@ -2129,6 +2251,14 @@
       btn.addEventListener("click", () => showTab(btn.dataset.tab));
     });
     document.getElementById("btn-lang-switch")?.addEventListener("click", openLanguagePickerModal);
+    document.getElementById("modal-root")?.addEventListener("click", (e) => {
+      if (e.target.id === "modal-root") e.currentTarget.classList.add("hidden");
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        document.getElementById("modal-root")?.classList.add("hidden");
+      }
+    });
 
     if ("speechSynthesis" in window) {
       window.speechSynthesis.getVoices();

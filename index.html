@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="es">
+<html lang="es" data-lang="pt">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
@@ -11,60 +11,66 @@
   <link rel="manifest" href="./manifest.json" />
   <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
-  <link rel="stylesheet" href="./styles.css?v=7" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" />
+  <link rel="stylesheet" href="./styles.css?v=8" />
 </head>
 <body>
   <div id="app" class="app-shell">
-    <!-- Top Scarlet Hairline + HUD -->
+    <!-- Ambient Course-Reactive Glow -->
+    <div class="ambient-aura" aria-hidden="true"></div>
+
+    <!-- Top Glass Hairline + HUD -->
     <header id="top-hud" class="top-hud">
       <div class="hud-brand">
-        <span class="brand-cris">Cris</span><span class="brand-fala">Fala</span>
-        <button id="btn-lang-switch" class="lang-switch-btn" type="button" title="Cambiar idioma">🇧🇷 PT ▾</button>
+        <span class="brand-wordmark"><span class="brand-cris">Cris</span><span class="brand-fala">Fala</span></span>
+        <button id="btn-lang-switch" class="lang-switch-btn" type="button" title="Cambiar idioma" aria-label="Cambiar idioma del curso">🇧🇷 PT ▾</button>
       </div>
-      <div class="hud-pills">
-        <span id="hud-streak" class="hud-pill streak">🔥 0</span>
-        <span id="hud-xp" class="hud-pill xp">⚡ 0</span>
-        <span id="hud-hearts" class="hud-pill hearts">❤️ 5</span>
+      <div class="hud-pills" aria-label="Estadísticas rápidas">
+        <span id="hud-streak" class="hud-pill streak" title="Racha diaria">🔥 0</span>
+        <span id="hud-xp" class="hud-pill xp" title="Experiencia total">⚡ 0</span>
+        <span id="hud-hearts" class="hud-pill hearts" title="Corazones disponibles">❤️ 5</span>
       </div>
     </header>
 
     <!-- Main Scrollable Content -->
     <main id="main-view" class="main-view"></main>
 
-    <!-- Bottom iOS Tab Bar -->
+    <!-- Bottom iOS Glass Tab Bar -->
     <nav id="bottom-nav" class="bottom-nav" aria-label="Navegación principal">
-      <button class="nav-item active" data-tab="mapa">
-        <span class="nav-ico">🗺️</span>
+      <button class="nav-item active" data-tab="mapa" type="button">
+        <span class="nav-ico" aria-hidden="true">🗺️</span>
         <span class="nav-lbl">Mapa</span>
       </button>
-      <button class="nav-item" data-tab="llamada">
-        <span class="nav-ico">📞</span>
+      <button class="nav-item" data-tab="llamada" type="button">
+        <span class="nav-ico" aria-hidden="true">📞</span>
         <span class="nav-lbl">Llamar</span>
       </button>
-      <button class="nav-item" data-tab="hablar">
-        <span class="nav-ico">🎙️</span>
+      <button class="nav-item" data-tab="hablar" type="button">
+        <span class="nav-ico" aria-hidden="true">🎙️</span>
         <span class="nav-lbl">Voz</span>
       </button>
-      <button class="nav-item" data-tab="glosario">
-        <span class="nav-ico">📚</span>
+      <button class="nav-item" data-tab="glosario" type="button">
+        <span class="nav-ico" aria-hidden="true">📚</span>
         <span class="nav-lbl">Glosario</span>
       </button>
-      <button class="nav-item" data-tab="perfil">
-        <span class="nav-ico">🏆</span>
+      <button class="nav-item" data-tab="perfil" type="button">
+        <span class="nav-ico" aria-hidden="true">🏆</span>
         <span class="nav-lbl">Perfil</span>
       </button>
     </nav>
   </div>
 
   <!-- Fullscreen Lesson / Call Overlay -->
-  <div id="overlay-screen" class="overlay-screen hidden"></div>
+  <div id="overlay-screen" class="overlay-screen hidden" role="dialog" aria-modal="true"></div>
 
   <!-- Modal Container -->
-  <div id="modal-root" class="modal-root hidden"></div>
+  <div id="modal-root" class="modal-root hidden" role="dialog" aria-modal="true"></div>
 
   <!-- Toast Notification -->
-  <div id="toast" class="toast hidden"></div>
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <script src="./app.js?v=7"></script>
+  <script src="./app.js?v=8"></script>
 </body>
 </html>
