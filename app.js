@@ -768,10 +768,601 @@
     `;
   }
 
+  const BRAZIL_ZONES = [
+    "🏖️ Río de Janeiro · Playa de Copacabana",
+    "✝️ Corcovado · Cristo Redentor",
+    "⚽ Estadio Maracanã · Fútbol Playa",
+    "🏔️ Pan de Azúcar · Bahía de Guanabara",
+    "🌴 Salvador de Bahía · Pelourinho",
+    "🦜 Selva Amazónica · Manaos",
+    "🌊 Florianópolis · Isla de la Magia",
+    "🎭 Carnaval de Río · Sambódromo",
+    "☕ São Paulo · Avenida Paulista",
+    "🏆 Gran Final · Costa de Brasil"
+  ];
+
+  const USA_ZONES = [
+    "🗽 Nueva York · Estatua de la Libertad",
+    "🏖️ California · Playa de Santa Mónica",
+    "🌉 San Francisco · Puente Golden Gate",
+    "🏀 Los Ángeles · Costa & Basket",
+    "🛣️ Ruta 66 · Gran Cañón",
+    "🌴 Miami Beach · Ocean Drive",
+    "🎬 Hollywood Hills · Paseo de la Fama",
+    "🤠 Austin & Texas · Música en Vivo",
+    "🚀 Florida · Centro Espacial",
+    "🏆 Gran Final · Costa a Costa USA"
+  ];
+
+  function renderBrazilSceneHeader(unitNum) {
+    const zone = BRAZIL_ZONES[(Math.max(1, unitNum) - 1) % BRAZIL_ZONES.length];
+    return `
+      <div class="world-scene-header scene-br" aria-hidden="true">
+        <svg class="scene-sky-svg" viewBox="0 0 420 156" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="br-sky-${unitNum}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0284C7"/>
+              <stop offset="55%" stop-color="#38BDF8"/>
+              <stop offset="100%" stop-color="#FEF3C7"/>
+            </linearGradient>
+            <linearGradient id="br-sea-${unitNum}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#06B6D4"/>
+              <stop offset="100%" stop-color="#0284C7"/>
+            </linearGradient>
+          </defs>
+          <rect width="420" height="156" fill="url(#br-sky-${unitNum})"/>
+
+          <!-- Sol tropical animado -->
+          <g class="anim-sun-spin" style="transform-origin: 62px 36px">
+            <circle cx="62" cy="36" r="24" fill="#FDE047" opacity="0.28"/>
+            <g stroke="#FDE047" stroke-width="2.5" stroke-linecap="round" opacity="0.85">
+              <line x1="62" y1="6" x2="62" y2="12"/><line x1="62" y1="60" x2="62" y2="66"/>
+              <line x1="32" y1="36" x2="38" y2="36"/><line x1="86" y1="36" x2="92" y2="36"/>
+              <line x1="41" y1="15" x2="45" y2="19"/><line x1="79" y1="53" x2="83" y2="57"/>
+              <line x1="83" y1="15" x2="79" y2="19"/><line x1="45" y1="53" x2="41" y2="57"/>
+            </g>
+          </g>
+          <circle cx="62" cy="36" r="15" fill="#FACC15"/>
+          <circle cx="58" cy="32" r="5" fill="#FEF9C3" opacity="0.7"/>
+
+          <!-- Nubes suaves -->
+          <g class="anim-cloud-slow" fill="#FFFFFF" opacity="0.88">
+            <ellipse cx="132" cy="28" rx="22" ry="9"/><ellipse cx="148" cy="25" rx="16" ry="8"/>
+            <ellipse cx="328" cy="32" rx="24" ry="9"/><ellipse cx="346" cy="29" rx="16" ry="8"/>
+          </g>
+
+          <!-- Gaviotas volando -->
+          <g class="anim-bird" stroke="#0F172A" stroke-width="1.8" fill="none" stroke-linecap="round" opacity="0.55">
+            <path d="M108 54 Q113 48 118 54 Q123 48 128 54"/>
+            <path d="M265 44 Q269 39 273 44 Q277 39 281 44"/>
+          </g>
+
+          <!-- Montañas de fondo + Pan de Azúcar -->
+          <path d="M0 128 Q60 76 126 112 Q165 92 215 118 L420 118 L420 156 L0 156 Z" fill="#15803D" opacity="0.72"/>
+          <!-- Pan de Azúcar (derecha) -->
+          <path d="M286 124 Q314 58 344 58 Q372 58 394 124 Z" fill="#16A34A"/>
+          <path d="M338 58 Q364 60 388 124 L350 124 Z" fill="#15803D" opacity="0.55"/>
+          <!-- Cable del teleférico Bondinho -->
+          <line x1="252" y1="92" x2="342" y2="62" stroke="#1E293B" stroke-width="1.3" opacity="0.65"/>
+          <g class="anim-cablecar">
+            <rect x="292" y="76" width="14" height="9" rx="2.5" fill="#FACC15" stroke="#1E293B" stroke-width="1.1"/>
+            <rect x="295" y="78" width="8" height="3.5" rx="1" fill="#38BDF8"/>
+            <line x1="299" y1="73" x2="299" y2="76" stroke="#1E293B" stroke-width="1.2"/>
+          </g>
+
+          <!-- Cerro del Corcovado + CRISTO REDENTOR (Cristo Rey) -->
+          <path d="M138 126 Q188 54 224 54 Q260 54 298 126 Z" fill="#15803D"/>
+          <path d="M224 54 Q256 56 292 126 L236 126 Z" fill="#14532D" opacity="0.45"/>
+          <!-- Halo luminoso detrás del Cristo -->
+          <circle cx="224" cy="34" r="22" fill="#FEF08A" opacity="0.34"/>
+          <!-- Estatua del Cristo Redentor -->
+          <g class="cristo-statue">
+            <!-- Pedestal -->
+            <rect x="216" y="48" width="16" height="8" rx="1.5" fill="#CBD5E1"/>
+            <rect x="219" y="45" width="10" height="4" rx="1" fill="#E2E8F0"/>
+            <!-- Túnica / cuerpo -->
+            <path d="M220 45 L221.5 23 L226.5 23 L228 45 Z" fill="#F8FAFC"/>
+            <path d="M224 23 L226.5 23 L228 45 L224 45 Z" fill="#E2E8F0"/>
+            <!-- Brazos extendidos -->
+            <rect x="204" y="24" width="40" height="4.2" rx="2" fill="#F8FAFC"/>
+            <!-- Cabeza -->
+            <circle cx="224" cy="19.5" r="3.4" fill="#F8FAFC"/>
+          </g>
+
+          <!-- Mar turquesa + olas animadas -->
+          <rect x="0" y="118" width="420" height="24" fill="url(#br-sea-${unitNum})"/>
+          <path class="anim-wave-1" d="M-20 128 Q15 123 50 128 T120 128 T190 128 T260 128 T330 128 T400 128 T460 128" fill="none" stroke="#E0F2FE" stroke-width="2.6" stroke-linecap="round" opacity="0.78"/>
+          <!-- Orilla de arena dorada -->
+          <path d="M0 136 Q105 128 210 136 T420 134 L420 156 L0 156 Z" fill="#FDE68A"/>
+          <path d="M0 144 Q110 139 220 145 T420 143 L420 156 L0 156 Z" fill="#FCD34D"/>
+
+          <!-- Palmera izquierda en la playa -->
+          <g class="anim-palm" style="transform-origin: 32px 144px">
+            <path d="M32 146 Q28 122 38 98" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M38 98 Q18 90 10 102" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M38 98 Q22 80 14 84" stroke="#22C55E" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+            <path d="M38 98 Q56 84 66 94" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M38 98 Q58 98 64 110" stroke="#22C55E" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <div class="world-zone-pill pill-br">${escHtml(zone)}</div>
+      </div>
+    `;
+  }
+
+  function renderUsaSceneHeader(unitNum) {
+    const zone = USA_ZONES[(Math.max(1, unitNum) - 1) % USA_ZONES.length];
+    return `
+      <div class="world-scene-header scene-us" aria-hidden="true">
+        <svg class="scene-sky-svg" viewBox="0 0 420 156" preserveAspectRatio="xMidYMax slice">
+          <defs>
+            <linearGradient id="us-sky-${unitNum}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#1D4ED8"/>
+              <stop offset="55%" stop-color="#60A5FA"/>
+              <stop offset="100%" stop-color="#FED7AA"/>
+            </linearGradient>
+            <linearGradient id="us-bay-${unitNum}" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#0284C7"/>
+              <stop offset="100%" stop-color="#0369A1"/>
+            </linearGradient>
+          </defs>
+          <rect width="420" height="156" fill="url(#us-sky-${unitNum})"/>
+
+          <!-- Sol cálido californiano -->
+          <circle cx="358" cy="36" r="24" fill="#FDE047" opacity="0.25"/>
+          <circle cx="358" cy="36" r="15" fill="#FBBF24"/>
+
+          <!-- Nubes + Avión volando -->
+          <g class="anim-cloud-slow" fill="#FFFFFF" opacity="0.86">
+            <ellipse cx="96" cy="30" rx="22" ry="8"/><ellipse cx="114" cy="27" rx="15" ry="7"/>
+            <ellipse cx="268" cy="26" rx="20" ry="7"/>
+          </g>
+          <g class="anim-plane">
+            <line x1="150" y1="42" x2="184" y2="42" stroke="#FFFFFF" stroke-width="1.6" stroke-dasharray="4 3" opacity="0.7"/>
+            <path d="M184 42 L194 40 L198 42 L194 44 Z M188 42 L185 37 L190 42 L185 47 Z" fill="#FFFFFF"/>
+          </g>
+
+          <!-- Skyline de Nueva York (izquierda-centro) -->
+          <g fill="#1E3A8A" opacity="0.72">
+            <rect x="20" y="76" width="18" height="48" rx="1"/>
+            <rect x="42" y="64" width="20" height="60" rx="1"/>
+            <rect x="66" y="50" width="18" height="74" rx="1"/>
+            <rect x="73" y="36" width="4" height="14"/>
+            <rect x="88" y="72" width="16" height="52" rx="1"/>
+            <rect x="108" y="82" width="18" height="42" rx="1"/>
+          </g>
+          <!-- Ventanitas iluminadas NYC -->
+          <g fill="#FEF08A" opacity="0.75">
+            <rect x="46" y="70" width="3" height="3"/><rect x="53" y="70" width="3" height="3"/>
+            <rect x="46" y="78" width="3" height="3"/><rect x="53" y="86" width="3" height="3"/>
+            <rect x="70" y="58" width="3" height="3"/><rect x="76" y="66" width="3" height="3"/>
+            <rect x="70" y="74" width="3" height="3"/><rect x="76" y="82" width="3" height="3"/>
+          </g>
+
+          <!-- ESTATUA DE LA LIBERTAD (centro) -->
+          <g>
+            <!-- Isla / pedestal -->
+            <rect x="164" y="96" width="28" height="28" rx="2" fill="#94A3B8"/>
+            <rect x="168" y="86" width="20" height="11" rx="1.5" fill="#CBD5E1"/>
+            <!-- Túnica verde-turquesa -->
+            <path d="M170 86 L173 48 L183 48 L186 86 Z" fill="#14B8A6"/>
+            <path d="M178 48 L183 48 L186 86 L178 86 Z" fill="#0D9488"/>
+            <!-- Brazo levantado con antorcha -->
+            <path d="M181 54 L189 30" stroke="#14B8A6" stroke-width="4" stroke-linecap="round"/>
+            <circle cx="189" cy="24" r="9" fill="#FDE047" opacity="0.35" class="anim-torch"/>
+            <path d="M186 28 L192 28 L190 20 Z" fill="#F59E0B" class="anim-torch"/>
+            <circle cx="189" cy="23" r="3" fill="#FEF08A"/>
+            <!-- Cabeza + corona de rayos -->
+            <circle cx="178" cy="43" r="4.5" fill="#2DD4BF"/>
+            <g stroke="#2DD4BF" stroke-width="1.5" stroke-linecap="round">
+              <line x1="173" y1="39" x2="170" y2="35"/>
+              <line x1="176" y1="38" x2="175" y2="33"/>
+              <line x1="180" y1="38" x2="181" y2="33"/>
+              <line x1="183" y1="39" x2="186" y2="35"/>
+            </g>
+          </g>
+
+          <!-- PUENTE GOLDEN GATE (derecha) -->
+          <g>
+            <!-- Colinas de California -->
+            <path d="M236 124 Q305 82 420 96 L420 124 Z" fill="#D97706" opacity="0.45"/>
+            <!-- Torres rojas -->
+            <rect x="256" y="56" width="7" height="68" fill="#DC2626"/>
+            <rect x="348" y="56" width="7" height="68" fill="#DC2626"/>
+            <rect x="254" y="68" width="11" height="3" fill="#B91C1C"/>
+            <rect x="254" y="84" width="11" height="3" fill="#B91C1C"/>
+            <rect x="346" y="68" width="11" height="3" fill="#B91C1C"/>
+            <rect x="346" y="84" width="11" height="3" fill="#B91C1C"/>
+            <!-- Cables colgantes -->
+            <path d="M220 98 Q242 94 259 58 Q305 104 351 58 Q376 94 415 98" fill="none" stroke="#EF4444" stroke-width="2.6"/>
+            <!-- Tablero -->
+            <rect x="220" y="97" width="200" height="5" fill="#B91C1C"/>
+          </g>
+
+          <!-- Bahía azul + olas animadas + Playa de California -->
+          <rect x="0" y="118" width="420" height="22" fill="url(#us-bay-${unitNum})"/>
+          <path class="anim-wave-1" d="M-20 128 Q15 123 50 128 T120 128 T190 128 T260 128 T330 128 T400 128 T460 128" fill="none" stroke="#BAE6FD" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
+          <path d="M0 136 Q110 129 220 137 T420 134 L420 156 L0 156 Z" fill="#FDE68A"/>
+          <path d="M0 145 Q120 140 240 146 T420 143 L420 156 L0 156 Z" fill="#FBD38D"/>
+        </svg>
+        <div class="world-zone-pill pill-us">${escHtml(zone)}</div>
+      </div>
+    `;
+  }
+
+  function renderBrazilScenicProp(slotIdx) {
+    const props = [
+      // 0: Futbolista Brasileño #10 dominando el balón
+      `
+      <div class="scenic-prop anim-float-soft" title="¡Fútbol brasileño!">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="42" cy="86" rx="22" ry="6" fill="rgba(120,53,15,0.22)"/>
+          <!-- Cuerpo futbolista #10 -->
+          <g class="anim-char-bounce" style="transform-origin:40px 76px">
+            <!-- Pierna apoyo -->
+            <line x1="36" y1="64" x2="34" y2="82" stroke="#92400E" stroke-width="6" stroke-linecap="round"/>
+            <ellipse cx="32" cy="83" rx="5.5" ry="3" fill="#1E293B"/>
+            <!-- Pierna pateando -->
+            <g class="anim-kick" style="transform-origin:44px 62px">
+              <line x1="44" y1="62" x2="56" y2="74" stroke="#92400E" stroke-width="6" stroke-linecap="round"/>
+              <ellipse cx="58" cy="75" rx="5.5" ry="3" fill="#1E293B"/>
+            </g>
+            <!-- Short azul Brasil -->
+            <rect x="29" y="53" width="22" height="14" rx="5" fill="#1D4ED8"/>
+            <line x1="30" y1="59" x2="50" y2="59" stroke="#FFFFFF" stroke-width="1.5" opacity="0.7"/>
+            <!-- Camiseta amarilla #10 -->
+            <rect x="27" y="32" width="26" height="24" rx="7" fill="#FACC15" stroke="#16A34A" stroke-width="2"/>
+            <text x="40" y="48" text-anchor="middle" font-size="11" font-weight="900" fill="#15803D">10</text>
+            <!-- Brazos celebrando -->
+            <line x1="27" y1="38" x2="16" y2="46" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>
+            <line x1="53" y1="38" x2="63" y2="30" stroke="#92400E" stroke-width="5" stroke-linecap="round"/>
+            <!-- Cabeza alegre -->
+            <circle cx="40" cy="21" r="11" fill="#A16207"/>
+            <path d="M29 19 Q34 8 46 10 Q52 13 51 20 Q45 14 35 15 Z" fill="#1E293B"/>
+            <circle cx="36.5" cy="21" r="1.6" fill="#0F172A"/>
+            <circle cx="43.5" cy="21" r="1.6" fill="#0F172A"/>
+            <path d="M36 25.5 Q40 29 44 25.5" stroke="#FFFFFF" stroke-width="2" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- Balón de fútbol rebotando -->
+          <g class="anim-ball-bounce">
+            <circle cx="72" cy="64" r="10" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.8"/>
+            <polygon points="72,58 76,61 74.5,66 69.5,66 68,61" fill="#1E293B"/>
+            <line x1="72" y1="54" x2="72" y2="58" stroke="#1E293B" stroke-width="1.3"/>
+            <line x1="76" y1="61" x2="81" y2="60" stroke="#1E293B" stroke-width="1.3"/>
+            <line x1="68" y1="61" x2="63" y2="60" stroke="#1E293B" stroke-width="1.3"/>
+          </g>
+        </svg>
+        <span class="prop-tag">⚽ Futebol</span>
+      </div>`,
+
+      // 1: Sombrilla de playa + Palmera + Coco verde
+      `
+      <div class="scenic-prop" title="Playa de Copacabana">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="48" cy="84" rx="30" ry="7" fill="rgba(120,53,15,0.2)"/>
+          <!-- Palmera que se mece -->
+          <g class="anim-palm" style="transform-origin:24px 82px">
+            <path d="M24 82 Q18 56 30 30" stroke="#92400E" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M30 30 Q10 22 4 34" stroke="#15803D" stroke-width="6" fill="none" stroke-linecap="round"/>
+            <path d="M30 30 Q18 12 8 18" stroke="#22C55E" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M30 30 Q48 16 58 26" stroke="#16A34A" stroke-width="5.5" fill="none" stroke-linecap="round"/>
+            <path d="M30 30 Q50 32 54 44" stroke="#22C55E" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <circle cx="28" cy="34" r="3.5" fill="#78350F"/>
+            <circle cx="34" cy="35" r="3.5" fill="#78350F"/>
+          </g>
+          <!-- Sombrilla playera colorida -->
+          <g class="anim-float-soft">
+            <line x1="64" y1="42" x2="60" y2="82" stroke="#E2E8F0" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M38 46 Q64 20 88 50 Z" fill="#EF4444"/>
+            <path d="M51 47 Q64 24 76 48 Z" fill="#FACC15"/>
+            <path d="M62 47 Q68 30 74 49 Z" fill="#22C55E"/>
+          </g>
+          <!-- Agua de coco -->
+          <circle cx="46" cy="77" r="7.5" fill="#16A34A"/>
+          <line x1="47" y1="70" x2="53" y2="60" stroke="#F43F5E" stroke-width="2.5" stroke-linecap="round"/>
+        </svg>
+        <span class="prop-tag">🏖️ Praia</span>
+      </div>`,
+
+      // 2: Tucán animado + Bandera de Brasil
+      `
+      <div class="scenic-prop" title="Fauna y Bandera de Brasil">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <!-- Bandera ondeando -->
+          <g class="anim-flag" style="transform-origin:20px 44px">
+            <line x1="20" y1="18" x2="20" y2="82" stroke="#78350F" stroke-width="3.5" stroke-linecap="round"/>
+            <rect x="22" y="20" width="38" height="25" rx="3" fill="#16A34A"/>
+            <polygon points="41,23 56,32.5 41,42 26,32.5" fill="#FACC15"/>
+            <circle cx="41" cy="32.5" r="5.5" fill="#1D4ED8"/>
+            <path d="M36 32 Q41 30 46 33.5" stroke="#FFFFFF" stroke-width="1.3" fill="none"/>
+          </g>
+          <!-- Tucán simpático -->
+          <g class="anim-char-bounce" style="transform-origin:64px 72px">
+            <ellipse cx="62" cy="64" rx="13" ry="16" fill="#0F172A"/>
+            <ellipse cx="60" cy="59" rx="7" ry="9" fill="#FACC15"/>
+            <circle cx="59" cy="54" r="2.2" fill="#38BDF8"/>
+            <circle cx="59" cy="54" r="1.1" fill="#0F172A"/>
+            <!-- Pico naranja grande -->
+            <path d="M64 51 Q84 51 87 59 Q75 61 64 58 Z" fill="#F97316"/>
+            <path d="M81 54 Q86 56 87 59 L81 59 Z" fill="#1E293B"/>
+            <!-- Rama -->
+            <line x1="44" y1="79" x2="82" y2="79" stroke="#78350F" stroke-width="4" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🦜 Brasil</span>
+      </div>`,
+
+      // 3: Bailarina de Carnaval animada con notas musicales
+      `
+      <div class="scenic-prop" title="Carnaval y Samba">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="48" cy="86" rx="20" ry="5.5" fill="rgba(120,53,15,0.22)"/>
+          <!-- Notas musicales flotando -->
+          <text x="14" y="28" font-size="14" class="anim-note-1">🎵</text>
+          <text x="72" y="24" font-size="13" class="anim-note-2">🎶</text>
+          <g class="anim-samba" style="transform-origin:48px 80px">
+            <!-- Plumas traseras de carnaval -->
+            <ellipse cx="26" cy="40" rx="12" ry="22" transform="rotate(-32 26 40)" fill="#22C55E"/>
+            <ellipse cx="70" cy="40" rx="12" ry="22" transform="rotate(32 70 40)" fill="#FACC15"/>
+            <ellipse cx="48" cy="24" rx="14" ry="18" fill="#EC4899"/>
+            <!-- Piernas -->
+            <line x1="43" y1="68" x2="40" y2="83" stroke="#92400E" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="53" y1="68" x2="58" y2="82" stroke="#92400E" stroke-width="4.5" stroke-linecap="round"/>
+            <!-- Vestido brillante -->
+            <path d="M38 46 L58 46 L64 68 L32 68 Z" fill="#F43F5E"/>
+            <path d="M36 58 L60 58" stroke="#FACC15" stroke-width="3" stroke-dasharray="4 3"/>
+            <!-- Brazos bailando -->
+            <line x1="38" y1="49" x2="24" y2="38" stroke="#92400E" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="58" y1="49" x2="72" y2="38" stroke="#92400E" stroke-width="4.5" stroke-linecap="round"/>
+            <!-- Cabeza + corona -->
+            <circle cx="48" cy="36" r="10" fill="#A16207"/>
+            <path d="M39 30 Q48 20 57 30 Z" fill="#FACC15"/>
+            <circle cx="45" cy="36" r="1.4" fill="#0F172A"/><circle cx="51" cy="36" r="1.4" fill="#0F172A"/>
+            <path d="M44.5 40 Q48 43 51.5 40" stroke="#FFFFFF" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🎭 Samba</span>
+      </div>`,
+
+      // 4: Segundo Jugador de Fútbol Playa (cabeceando / celebrando gol)
+      `
+      <div class="scenic-prop" title="¡Gol en la playa!">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="50" cy="86" rx="22" ry="5.5" fill="rgba(120,53,15,0.22)"/>
+          <!-- Balón volando arriba -->
+          <g class="anim-ball-bounce">
+            <circle cx="28" cy="24" r="9.5" fill="#FFFFFF" stroke="#1E293B" stroke-width="1.8"/>
+            <polygon points="28,19 32,22 30.5,27 25.5,27 24,22" fill="#1E293B"/>
+          </g>
+          <!-- Jugador camiseta verde Brasil #9 -->
+          <g class="anim-char-bounce" style="transform-origin:54px 76px">
+            <line x1="48" y1="64" x2="43" y2="82" stroke="#D97706" stroke-width="5.5" stroke-linecap="round"/>
+            <line x1="58" y1="64" x2="65" y2="81" stroke="#D97706" stroke-width="5.5" stroke-linecap="round"/>
+            <rect x="42" y="54" width="22" height="13" rx="4.5" fill="#FACC15"/>
+            <rect x="40" y="34" width="26" height="23" rx="7" fill="#16A34A" stroke="#FACC15" stroke-width="2"/>
+            <text x="53" y="49" text-anchor="middle" font-size="11" font-weight="900" fill="#FEF08A">9</text>
+            <line x1="40" y1="40" x2="28" y2="34" stroke="#D97706" stroke-width="4.8" stroke-linecap="round"/>
+            <line x1="66" y1="40" x2="77" y2="32" stroke="#D97706" stroke-width="4.8" stroke-linecap="round"/>
+            <circle cx="53" cy="23" r="10.5" fill="#F59E0B"/>
+            <path d="M43 20 Q53 10 63 20 Z" fill="#1E293B"/>
+            <circle cx="49.5" cy="23" r="1.5" fill="#0F172A"/><circle cx="56.5" cy="23" r="1.5" fill="#0F172A"/>
+            <path d="M49 27.5 Q53 30.5 57 27.5" stroke="#FFFFFF" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+          </g>
+        </svg>
+        <span class="prop-tag">⚽ Golaço!</span>
+      </div>`,
+
+      // 5: Surfista en tabla + olas turquesa
+      `
+      <div class="scenic-prop" title="Surf en Río">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <!-- Ola turquesa -->
+          <path class="anim-wave-2" d="M8 76 Q30 62 52 74 T90 72 L90 88 L8 88 Z" fill="#06B6D4" opacity="0.85"/>
+          <path class="anim-wave-1" d="M12 78 Q32 70 52 78 T88 76" fill="none" stroke="#E0F2FE" stroke-width="3" stroke-linecap="round"/>
+          <g class="anim-surf" style="transform-origin:48px 66px">
+            <!-- Tabla de surf -->
+            <ellipse cx="48" cy="70" rx="28" ry="7" fill="#FACC15" stroke="#EF4444" stroke-width="2.2"/>
+            <!-- Surfista -->
+            <line x1="42" y1="54" x2="38" y2="68" stroke="#D97706" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="54" y1="54" x2="58" y2="68" stroke="#D97706" stroke-width="4.5" stroke-linecap="round"/>
+            <rect x="39" y="45" width="18" height="11" rx="4" fill="#0284C7"/>
+            <rect x="38" y="30" width="20" height="18" rx="6" fill="#EC4899"/>
+            <line x1="38" y1="35" x2="23" y2="38" stroke="#D97706" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="58" y1="35" x2="73" y2="30" stroke="#D97706" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="48" cy="21" r="9" fill="#F59E0B"/>
+            <!-- Gafas de sol -->
+            <rect x="41" y="18" width="6" height="4" rx="1.5" fill="#0F172A"/>
+            <rect x="49" y="18" width="6" height="4" rx="1.5" fill="#0F172A"/>
+            <line x1="47" y1="20" x2="49" y2="20" stroke="#0F172A" stroke-width="1.5"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🏄 Surf BR</span>
+      </div>`
+    ];
+    return props[slotIdx % props.length];
+  }
+
+  function renderUsaScenicProp(slotIdx) {
+    const props = [
+      // 0: Jugador de Basketball USA #23 botando balón
+      `
+      <div class="scenic-prop" title="Basketball USA">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="42" cy="86" rx="22" ry="5.5" fill="rgba(30,58,138,0.22)"/>
+          <g class="anim-char-bounce" style="transform-origin:42px 76px">
+            <line x1="37" y1="64" x2="34" y2="82" stroke="#78350F" stroke-width="5.5" stroke-linecap="round"/>
+            <line x1="47" y1="64" x2="51" y2="82" stroke="#78350F" stroke-width="5.5" stroke-linecap="round"/>
+            <ellipse cx="33" cy="83" rx="5.5" ry="3" fill="#EF4444"/>
+            <ellipse cx="52" cy="83" rx="5.5" ry="3" fill="#EF4444"/>
+            <!-- Short y camiseta USA -->
+            <rect x="31" y="53" width="22" height="14" rx="5" fill="#1D4ED8"/>
+            <rect x="29" y="32" width="26" height="24" rx="7" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.8"/>
+            <text x="42" y="48" text-anchor="middle" font-size="11" font-weight="900" fill="#FFFFFF">23</text>
+            <line x1="29" y1="38" x2="18" y2="46" stroke="#78350F" stroke-width="4.8" stroke-linecap="round"/>
+            <line x1="55" y1="38" x2="68" y2="48" stroke="#78350F" stroke-width="4.8" stroke-linecap="round"/>
+            <circle cx="42" cy="21" r="10.5" fill="#92400E"/>
+            <rect x="32" y="13" width="20" height="4" rx="2" fill="#FFFFFF"/>
+            <circle cx="38.5" cy="21" r="1.5" fill="#0F172A"/><circle cx="45.5" cy="21" r="1.5" fill="#0F172A"/>
+            <path d="M38 25.5 Q42 28.5 46 25.5" stroke="#FFFFFF" stroke-width="1.9" fill="none" stroke-linecap="round"/>
+          </g>
+          <!-- Balón de básquet rebotando -->
+          <g class="anim-ball-bounce">
+            <circle cx="72" cy="64" r="10" fill="#F97316" stroke="#7C2D12" stroke-width="1.8"/>
+            <path d="M62 64 Q72 60 82 64" stroke="#7C2D12" stroke-width="1.3" fill="none"/>
+            <path d="M72 54 Q75 64 72 74" stroke="#7C2D12" stroke-width="1.3" fill="none"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🏀 Hoops</span>
+      </div>`,
+
+      // 1: Taxi Amarillo NYC + Señal Route 66
+      `
+      <div class="scenic-prop" title="NYC Taxi & Route 66">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <!-- Señal Route 66 -->
+          <g class="anim-float-soft">
+            <path d="M56 16 L84 16 L84 36 Q70 46 56 36 Z" fill="#FFFFFF" stroke="#0F172A" stroke-width="2.2"/>
+            <text x="70" y="25" text-anchor="middle" font-size="6.5" font-weight="900" fill="#0F172A">US</text>
+            <text x="70" y="36" text-anchor="middle" font-size="11" font-weight="900" fill="#0F172A">66</text>
+          </g>
+          <!-- Taxi Amarillo NYC -->
+          <g class="anim-car">
+            <ellipse cx="42" cy="83" rx="30" ry="5" fill="rgba(15,23,42,0.22)"/>
+            <rect x="14" y="58" width="58" height="19" rx="6" fill="#FACC15" stroke="#1E293B" stroke-width="2"/>
+            <path d="M24 58 L31 44 L55 44 L62 58 Z" fill="#FACC15" stroke="#1E293B" stroke-width="2"/>
+            <rect x="33" y="47" width="10" height="9" rx="1.5" fill="#BAE6FD"/>
+            <rect x="45" y="47" width="10" height="9" rx="1.5" fill="#BAE6FD"/>
+            <rect x="39" y="39" width="10" height="5" rx="1.5" fill="#FEF08A" stroke="#1E293B" stroke-width="1.2"/>
+            <!-- Franja ajedrezada -->
+            <line x1="18" y1="68" x2="68" y2="68" stroke="#0F172A" stroke-width="3" stroke-dasharray="4 4"/>
+            <circle cx="27" cy="78" r="6.5" fill="#1E293B"/><circle cx="27" cy="78" r="2.5" fill="#CBD5E1"/>
+            <circle cx="58" cy="78" r="6.5" fill="#1E293B"/><circle cx="58" cy="78" r="2.5" fill="#CBD5E1"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🚕 NYC 66</span>
+      </div>`,
+
+      // 2: Skater Californiano + Palmera Santa Mónica
+      `
+      <div class="scenic-prop" title="California Beach">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <g class="anim-palm" style="transform-origin:78px 84px">
+            <path d="M78 84 Q82 54 70 26" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M70 26 Q52 18 46 28" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M70 26 Q86 16 92 26" stroke="#22C55E" stroke-width="5" fill="none" stroke-linecap="round"/>
+            <path d="M70 26 Q62 10 54 14" stroke="#22C55E" stroke-width="4.5" fill="none" stroke-linecap="round"/>
+          </g>
+          <g class="anim-surf" style="transform-origin:40px 72px">
+            <!-- Skateboard -->
+            <rect x="16" y="74" width="44" height="6" rx="3" fill="#2563EB"/>
+            <circle cx="25" cy="82" r="4" fill="#EF4444"/><circle cx="51" cy="82" r="4" fill="#EF4444"/>
+            <!-- Skater -->
+            <line x1="32" y1="58" x2="28" y2="73" stroke="#1E3A8A" stroke-width="5" stroke-linecap="round"/>
+            <line x1="42" y1="58" x2="46" y2="73" stroke="#1E3A8A" stroke-width="5" stroke-linecap="round"/>
+            <rect x="27" y="37" width="21" height="22" rx="6" fill="#38BDF8"/>
+            <line x1="27" y1="42" x2="14" y2="47" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round"/>
+            <line x1="48" y1="42" x2="60" y2="36" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round"/>
+            <circle cx="37" cy="26" r="9.5" fill="#FDBA74"/>
+            <!-- Gorra roja hacia atrás -->
+            <path d="M28 24 Q37 14 46 24 Z" fill="#EF4444"/>
+            <rect x="22" y="21" width="9" height="3.2" rx="1.5" fill="#DC2626"/>
+            <circle cx="35" cy="27" r="1.4" fill="#0F172A"/><circle cx="41" cy="27" r="1.4" fill="#0F172A"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🛹 Cali</span>
+      </div>`,
+
+      // 3: Letrero HOLLYWOOD + Estrella dorada
+      `
+      <div class="scenic-prop" title="Hollywood California">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <path d="M6 74 Q48 34 90 74 L90 86 L6 86 Z" fill="#16A34A"/>
+          <path d="M12 74 Q50 44 88 74" fill="none" stroke="#15803D" stroke-width="3" opacity="0.5"/>
+          <rect x="14" y="42" width="68" height="17" rx="4" fill="#0F172A" opacity="0.72"/>
+          <text x="48" y="54" text-anchor="middle" font-size="10.5" font-weight="900" letter-spacing="0.8" fill="#FFFFFF">HOLLYWOOD</text>
+          <!-- Estrella brillante -->
+          <g class="anim-torch" style="transform-origin:48px 22px">
+            <polygon points="48,10 51.5,18 60,18.5 53.5,24 55.5,32 48,27.5 40.5,32 42.5,24 36,18.5 44.5,18" fill="#FACC15" stroke="#B45309" stroke-width="1.3"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🎬 Hollywood</span>
+      </div>`,
+
+      // 4: Jugador de Fútbol Americano
+      `
+      <div class="scenic-prop" title="American Football">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <ellipse cx="46" cy="86" rx="22" ry="5.5" fill="rgba(30,58,138,0.22)"/>
+          <g class="anim-char-bounce" style="transform-origin:46px 76px">
+            <line x1="40" y1="64" x2="36" y2="82" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+            <line x1="52" y1="64" x2="57" y2="82" stroke="#FFFFFF" stroke-width="5.5" stroke-linecap="round"/>
+            <rect x="33" y="53" width="26" height="13" rx="5" fill="#1E3A8A"/>
+            <!-- Hombreras y jersey -->
+            <rect x="28" y="33" width="36" height="22" rx="8" fill="#2563EB" stroke="#FFFFFF" stroke-width="2"/>
+            <text x="46" y="48" text-anchor="middle" font-size="11" font-weight="900" fill="#FFFFFF">7</text>
+            <!-- Casco -->
+            <circle cx="46" cy="22" r="11" fill="#EF4444" stroke="#FFFFFF" stroke-width="1.8"/>
+            <rect x="40" y="20" width="14" height="7" rx="3" fill="#1E293B"/>
+            <line x1="41" y1="23.5" x2="53" y2="23.5" stroke="#CBD5E1" stroke-width="1.5"/>
+          </g>
+          <!-- Balón ovalado volando -->
+          <g class="anim-ball-bounce">
+            <ellipse cx="75" cy="40" rx="11" ry="6.5" transform="rotate(-24 75 40)" fill="#92400E" stroke="#FFFFFF" stroke-width="1.5"/>
+            <line x1="71" y1="41" x2="79" y2="38" stroke="#FFFFFF" stroke-width="1.8"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🏈 Touchdown</span>
+      </div>`,
+
+      // 5: Cohete NASA + Bandera USA
+      `
+      <div class="scenic-prop" title="NASA Space & USA">
+        <svg viewBox="0 0 96 96" class="scenic-svg">
+          <!-- Bandera USA -->
+          <g class="anim-flag" style="transform-origin:16px 46px">
+            <line x1="16" y1="22" x2="16" y2="82" stroke="#64748B" stroke-width="3.2" stroke-linecap="round"/>
+            <rect x="18" y="24" width="34" height="22" rx="2.5" fill="#FFFFFF"/>
+            <rect x="18" y="24" width="34" height="3.5" fill="#DC2626"/>
+            <rect x="18" y="31" width="34" height="3.5" fill="#DC2626"/>
+            <rect x="18" y="38" width="34" height="3.5" fill="#DC2626"/>
+            <rect x="18" y="24" width="15" height="12" fill="#1D4ED8"/>
+          </g>
+          <!-- Cohete animado -->
+          <g class="anim-rocket">
+            <path d="M68 20 Q78 36 78 58 L58 58 Q58 36 68 20 Z" fill="#F8FAFC" stroke="#1E293B" stroke-width="1.8"/>
+            <path d="M68 20 Q73 28 75 33 L61 33 Q63 28 68 20 Z" fill="#EF4444"/>
+            <circle cx="68" cy="43" r="5" fill="#38BDF8" stroke="#1E293B" stroke-width="1.5"/>
+            <polygon points="58,52 50,64 58,60" fill="#DC2626"/>
+            <polygon points="78,52 86,64 78,60" fill="#DC2626"/>
+            <!-- Llama -->
+            <path d="M63 58 L68 74 L73 58 Z" fill="#F97316" class="anim-torch"/>
+            <path d="M65 58 L68 68 L71 58 Z" fill="#FDE047"/>
+          </g>
+        </svg>
+        <span class="prop-tag">🚀 USA</span>
+      </div>`
+    ];
+    return props[slotIdx % props.length];
+  }
+
+  function renderWorldWaterBackdrop() {
+    const sea1 = isEn() ? "#0284C7" : "#06B6D4";
+    const sea2 = isEn() ? "#38BDF8" : "#22D3EE";
+    return `
+      <div class="world-water-edge" aria-hidden="true">
+        <svg class="water-edge-svg" viewBox="0 0 80 800" preserveAspectRatio="none">
+          <path d="M80 0 L34 0 Q10 65 36 130 T32 260 T38 390 T28 520 T36 650 T30 800 L80 800 Z" fill="${sea1}" opacity="0.92"/>
+          <path class="anim-surf-line" d="M34 0 Q10 65 36 130 T32 260 T38 390 T28 520 T36 650 T30 800" fill="none" stroke="#E0F2FE" stroke-width="5" stroke-linecap="round" opacity="0.88"/>
+          <path class="anim-surf-line-2" d="M48 0 Q26 65 50 130 T46 260 T52 390 T42 520 T50 650 T44 800" fill="none" stroke="${sea2}" stroke-width="4" stroke-dasharray="18 14" stroke-linecap="round" opacity="0.72"/>
+        </svg>
+      </div>
+    `;
+  }
+
   function buildPathSvgTrail(lecciones, offsets, nextId) {
     if (!lecciones || lecciones.length < 2) return "";
-    const rowStep = 140;
-    const startY = 60;
+    const rowStep = 148;
+    const startY = 72;
     const pts = lecciones.map((l, idx) => {
       const ox = idx === lecciones.length - 1 ? 0 : offsets[idx % offsets.length];
       return {
@@ -781,29 +1372,38 @@
         isNext: l.id === nextId
       };
     });
-    const totalH = startY + (lecciones.length - 1) * rowStep + 60;
-    const segments = [];
+    const totalH = startY + (lecciones.length - 1) * rowStep + 72;
+    const baseSegments = [];
+    const litSegments = [];
     for (let i = 0; i < pts.length - 1; i++) {
       const a = pts[i];
       const b = pts[i + 1];
       const midY = (a.y + b.y) / 2;
       const d = `M ${a.x} ${a.y} C ${a.x} ${midY}, ${b.x} ${midY}, ${b.x} ${b.y}`;
       const lit = a.done && (b.done || b.isNext);
-      segments.push(
-        lit
-          ? `<path d="${d}" fill="none" stroke="url(#trail-lit)" stroke-width="5" stroke-linecap="round" opacity="0.85" />`
-          : `<path d="${d}" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="4" stroke-dasharray="8 8" stroke-linecap="round" />`
-      );
+      if (isEn()) {
+        // Carretera escénica Ruta 66
+        baseSegments.push(`<path d="${d}" fill="none" stroke="rgba(30,41,59,0.72)" stroke-width="22" stroke-linecap="round" />`);
+        baseSegments.push(`<path d="${d}" fill="none" stroke="rgba(254,240,138,0.82)" stroke-width="3" stroke-dasharray="10 10" stroke-linecap="round" />`);
+      } else {
+        // Paseo marítimo / sendero de playa Copacabana
+        baseSegments.push(`<path d="${d}" fill="none" stroke="rgba(255,255,255,0.68)" stroke-width="22" stroke-linecap="round" />`);
+        baseSegments.push(`<path d="${d}" fill="none" stroke="rgba(180,83,9,0.34)" stroke-width="4" stroke-dasharray="9 9" stroke-linecap="round" />`);
+      }
+      if (lit) {
+        litSegments.push(`<path d="${d}" fill="none" stroke="url(#trail-lit)" stroke-width="8" stroke-linecap="round" opacity="0.96" />`);
+      }
     }
     return `
       <svg class="path-svg-trail" viewBox="0 0 320 ${totalH}" preserveAspectRatio="none" aria-hidden="true">
         <defs>
           <linearGradient id="trail-lit" x1="0%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stop-color="#FBBF24" />
-            <stop offset="100%" stop-color="${isEn() ? "#60A5FA" : "#FF5C7A"}" />
+            <stop offset="0%" stop-color="#F59E0B" />
+            <stop offset="100%" stop-color="${isEn() ? "#2563EB" : "#E63946"}" />
           </linearGradient>
         </defs>
-        ${segments.join("")}
+        ${baseSegments.join("")}
+        ${litSegments.join("")}
       </svg>
     `;
   }
@@ -865,7 +1465,7 @@
       </div>
     `;
 
-    const offsets = [-64, -18, 64, 18, -64, -18, 64, 18, -42, 0];
+    const offsets = [-58, -30, 58, 30, -58, -30, 58, 30, -44, 0];
 
     for (const u of units) {
       const doneU = u.lecciones.filter((l) => progress.leccionesCompletadas[l.id]).length;
@@ -888,7 +1488,15 @@
       `;
 
       if (isExp) {
-        html += `<div class="path-container">${buildPathSvgTrail(u.lecciones, offsets, nextId)}`;
+        const worldCls = isEn() ? "world-usa" : "world-brazil";
+        const sceneHeader = isEn() ? renderUsaSceneHeader(u.numero) : renderBrazilSceneHeader(u.numero);
+        html += `
+          <div class="world-map-board ${worldCls}">
+            ${sceneHeader}
+            <div class="path-container">
+              ${renderWorldWaterBackdrop()}
+              ${buildPathSvgTrail(u.lecciones, offsets, nextId)}
+        `;
         u.lecciones.forEach((l, idx) => {
           const isDone = Boolean(progress.leccionesCompletadas[l.id]);
           const isNext = l.id === nextId;
@@ -898,8 +1506,14 @@
           const sub = isDone
             ? `⭐ ${progress.leccionesCompletadas[l.id].bestAccuracy}% · +${l.xp_recompensa} XP`
             : `${l.ejercicios.length} ejercicios · 🎙️ Voz`;
+          const showProp = idx % 2 === 0 || idx === u.lecciones.length - 1;
+          const propSide = ox <= 0 ? "side-right" : "side-left";
+          const propHtml = showProp
+            ? `<div class="row-prop-slot ${propSide}">${isEn() ? renderUsaScenicProp(u.numero + idx) : renderBrazilScenicProp(u.numero + idx)}</div>`
+            : "";
           html += `
             <div class="path-node-row">
+              ${propHtml}
               <div class="node-cluster" style="transform:translateX(${ox}px)">
                 ${isNext ? `<div class="start-pill">★ EMPEZAR</div>` : ""}
                 <button class="node-btn ${cls}" data-lesson-id="${l.id}" type="button">
@@ -914,7 +1528,7 @@
             </div>
           `;
         });
-        html += `</div>`;
+        html += `</div></div>`;
       }
     }
 

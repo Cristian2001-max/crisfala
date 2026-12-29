@@ -779,14 +779,98 @@ textarea:focus-visible {
   transition: width 0.35s ease;
 }
 
+/* ==================== THEMED WORLD MAP BOARD (BRASIL BEACH & USA COAST) ==================== */
+.world-map-board {
+  position: relative;
+  border-radius: 24px;
+  overflow: hidden;
+  margin: 4px 0 18px;
+  border: 2px solid rgba(255, 255, 255, 0.22);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
+/* Brasil: Playa dorada de Copacabana con arena cálida iluminada */
+.world-map-board.world-brazil {
+  background:
+    radial-gradient(circle at 18% 28%, rgba(255, 255, 255, 0.35) 0%, transparent 40%),
+    radial-gradient(circle at 75% 70%, rgba(245, 158, 11, 0.24) 0%, transparent 48%),
+    linear-gradient(180deg, #FDE68A 0%, #FCD34D 38%, #F6C25E 75%, #EAB352 100%);
+  border-color: rgba(250, 204, 21, 0.52);
+}
+
+/* Estados Unidos: Playa soleada de California + Ruta 66 costera */
+.world-map-board.world-usa {
+  background:
+    radial-gradient(circle at 20% 25%, rgba(255, 255, 255, 0.38) 0%, transparent 42%),
+    radial-gradient(circle at 80% 72%, rgba(96, 165, 250, 0.22) 0%, transparent 48%),
+    linear-gradient(180deg, #FDE68A 0%, #FED7AA 36%, #FDBA74 72%, #E2C699 100%);
+  border-color: rgba(96, 165, 250, 0.55);
+}
+
+.world-scene-header {
+  position: relative;
+  width: 100%;
+  height: 158px;
+  overflow: hidden;
+  border-bottom: 2px solid rgba(255, 255, 255, 0.38);
+}
+
+.scene-sky-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.world-zone-pill {
+  position: absolute;
+  left: 12px;
+  bottom: 10px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 800;
+  color: #FFFFFF;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.28);
+  letter-spacing: 0.2px;
+}
+
+.world-zone-pill.pill-br {
+  background: rgba(15, 23, 42, 0.68);
+  border: 1px solid rgba(250, 204, 21, 0.55);
+}
+
+.world-zone-pill.pill-us {
+  background: rgba(15, 23, 42, 0.7);
+  border: 1px solid rgba(96, 165, 250, 0.6);
+}
+
+/* Orilla del mar turquesa / Pacífico animada en el costado derecho */
+.world-water-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 46px;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.water-edge-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
 /* S-Curve Path with Connected SVG Trail */
 .path-container {
   position: relative;
-  padding: 22px 0 12px;
+  padding: 24px 0 26px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 20px;
+  gap: 24px;
 }
 
 .path-svg-trail {
@@ -803,6 +887,7 @@ textarea:focus-visible {
 
 .path-node-row {
   width: 100%;
+  min-height: 124px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -810,24 +895,70 @@ textarea:focus-visible {
   z-index: 2;
 }
 
+/* Muñecos animados y props representativos al lado de los niveles */
+.row-prop-slot {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 2;
+  pointer-events: none;
+}
+
+.row-prop-slot.side-right {
+  right: 20px;
+}
+
+.row-prop-slot.side-left {
+  left: 14px;
+}
+
+.scenic-prop {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  filter: drop-shadow(0 6px 10px rgba(15, 23, 42, 0.24));
+}
+
+.scenic-svg {
+  width: 84px;
+  height: 84px;
+  display: block;
+  overflow: visible;
+}
+
+.prop-tag {
+  margin-top: -4px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #FFFFFF;
+  border: 1px solid rgba(255, 255, 255, 0.26);
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+
 .node-cluster {
   display: flex;
   flex-direction: column;
   align-items: center;
   position: relative;
+  z-index: 3;
 }
 
 .start-pill {
-  background: var(--bg-surface);
+  background: #0F172A;
   border: 2px solid var(--accent-glow);
-  color: var(--accent-glow);
+  color: #FFFFFF;
   font-size: 10px;
   font-weight: 900;
   letter-spacing: 0.4px;
   padding: 4px 12px;
   border-radius: 999px;
   margin-bottom: 9px;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.45);
   animation: floatBob 1.5s ease-in-out infinite;
 }
 
@@ -840,10 +971,10 @@ textarea:focus-visible {
   width: 78px;
   height: 74px;
   border-radius: 50%;
-  border: 3px solid var(--border-strong);
-  background: linear-gradient(180deg, var(--bg-card-elevated) 0%, var(--bg-card) 100%);
-  box-shadow: 0 7px 0 #0F121B, inset 0 2px 0 rgba(255, 255, 255, 0.08);
-  color: var(--text-sec);
+  border: 3.5px solid #FFFFFF;
+  background: linear-gradient(180deg, #334155 0%, #1E293B 100%);
+  box-shadow: 0 7px 0 #0F172A, 0 10px 20px rgba(15, 23, 42, 0.34), inset 0 2px 0 rgba(255, 255, 255, 0.16);
+  color: #E2E8F0;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -857,29 +988,29 @@ textarea:focus-visible {
 
 .node-btn:active {
   transform: translateY(5px);
-  box-shadow: 0 2px 0 #0F121B;
+  box-shadow: 0 2px 0 #0F172A;
 }
 
 .node-btn.locked-node {
-  opacity: 0.76;
+  opacity: 0.92;
 }
 
 .node-btn.active-node {
   background: linear-gradient(180deg, var(--accent-glow) 0%, var(--accent-bright) 100%);
-  border-color: var(--accent-ring);
-  box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 10px var(--accent-soft);
+  border-color: #FFFFFF;
+  box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 10px rgba(255, 255, 255, 0.36), 0 12px 24px rgba(15, 23, 42, 0.36);
   color: #FFFFFF;
   animation: nodePulse 2s ease-in-out infinite;
 }
 
 .node-btn.active-node:active {
-  box-shadow: 0 2px 0 var(--accent-dark), 0 0 0 6px var(--accent-soft);
+  box-shadow: 0 2px 0 var(--accent-dark), 0 0 0 6px rgba(255, 255, 255, 0.3);
 }
 
 .node-btn.done-node {
-  background: linear-gradient(180deg, var(--gold-bright) 0%, var(--gold) 100%);
-  border-color: #FEF08A;
-  box-shadow: 0 7px 0 var(--gold-dark), 0 0 20px rgba(245, 158, 11, 0.25);
+  background: linear-gradient(180deg, #FDE047 0%, #F59E0B 100%);
+  border-color: #FFFFFF;
+  box-shadow: 0 7px 0 var(--gold-dark), 0 10px 20px rgba(146, 64, 14, 0.35);
   color: #FFFFFF;
 }
 
@@ -888,8 +1019,8 @@ textarea:focus-visible {
 }
 
 @keyframes nodePulse {
-  0%, 100% { box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 6px var(--accent-tint); }
-  50% { box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 15px rgba(255, 255, 255, 0.04); }
+  0%, 100% { box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 6px rgba(255, 255, 255, 0.42); }
+  50% { box-shadow: 0 7px 0 var(--accent-dark), 0 0 0 15px rgba(255, 255, 255, 0.12); }
 }
 
 .node-ico { font-size: 23px; line-height: 1; }
@@ -898,23 +1029,75 @@ textarea:focus-visible {
 .node-label {
   margin-top: 9px;
   text-align: center;
-  max-width: 196px;
-  background: rgba(11, 13, 19, 0.72);
-  padding: 4px 10px;
-  border-radius: 10px;
-  backdrop-filter: blur(4px);
+  max-width: 184px;
+  background: rgba(15, 23, 42, 0.84);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  padding: 5px 11px;
+  border-radius: 12px;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 6px 14px rgba(15, 23, 42, 0.3);
 }
 
 .node-title {
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 800;
-  color: var(--text);
+  color: #FFFFFF;
 }
 
 .node-meta {
-  font-size: 11px;
-  color: var(--text-sec);
+  font-size: 10.5px;
+  color: #CBD5E1;
   margin-top: 2px;
+}
+
+/* ==================== WORLD MAP SCENIC ANIMATIONS ==================== */
+.anim-sun-spin { animation: sunSpin 18s linear infinite; }
+.anim-cloud-slow { animation: cloudDrift 12s ease-in-out infinite alternate; }
+.anim-bird { animation: birdGlide 5.5s ease-in-out infinite alternate; }
+.anim-cablecar { animation: cableCarMove 7s ease-in-out infinite alternate; }
+.anim-wave-1 { animation: waveSlide 3.2s ease-in-out infinite alternate; }
+.anim-wave-2 { animation: waveSlide 4.4s ease-in-out infinite alternate-reverse; }
+.anim-palm { animation: palmSway 3.6s ease-in-out infinite alternate; }
+.anim-torch { animation: torchGlow 1.6s ease-in-out infinite alternate; }
+.anim-plane { animation: planeFly 11s linear infinite; }
+.anim-char-bounce { animation: charBounce 1.4s ease-in-out infinite; }
+.anim-kick { animation: kickLeg 0.9s ease-in-out infinite; }
+.anim-ball-bounce { animation: ballBounce 0.9s cubic-bezier(0.35, 0.05, 0.65, 0.95) infinite; }
+.anim-flag { animation: flagWave 2.2s ease-in-out infinite alternate; }
+.anim-samba { animation: sambaDance 1.3s ease-in-out infinite alternate; }
+.anim-surf { animation: surfBob 2.1s ease-in-out infinite alternate; }
+.anim-car { animation: carRide 1.8s ease-in-out infinite alternate; }
+.anim-rocket { animation: rocketHover 1.7s ease-in-out infinite alternate; }
+.anim-float-soft { animation: floatBob 2.6s ease-in-out infinite; }
+.anim-note-1 { animation: noteFloat 2.1s ease-in-out infinite; }
+.anim-note-2 { animation: noteFloat 2.5s ease-in-out 0.6s infinite; }
+.anim-surf-line { animation: surfLineWash 3.4s ease-in-out infinite alternate; }
+.anim-surf-line-2 { animation: surfLineWash 4.2s ease-in-out infinite alternate-reverse; }
+
+@keyframes sunSpin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes cloudDrift { 0% { transform: translateX(-8px); } 100% { transform: translateX(12px); } }
+@keyframes birdGlide { 0% { transform: translate(-6px, 0); } 100% { transform: translate(10px, -5px); } }
+@keyframes cableCarMove { 0% { transform: translate(-22px, 8px); } 100% { transform: translate(24px, -9px); } }
+@keyframes waveSlide { 0% { transform: translateX(-10px); } 100% { transform: translateX(10px); } }
+@keyframes palmSway { 0% { transform: rotate(-4deg); } 100% { transform: rotate(5deg); } }
+@keyframes torchGlow { 0% { opacity: 0.72; transform: scale(0.92); } 100% { opacity: 1; transform: scale(1.12); } }
+@keyframes planeFly { 0% { transform: translateX(-55px); opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } 100% { transform: translateX(145px); opacity: 0; } }
+@keyframes charBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+@keyframes kickLeg { 0%, 100% { transform: rotate(0deg); } 45% { transform: rotate(-22deg); } 65% { transform: rotate(10deg); } }
+@keyframes ballBounce { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-18px); } }
+@keyframes flagWave { 0% { transform: skewY(-2deg); } 100% { transform: skewY(4deg); } }
+@keyframes sambaDance { 0% { transform: rotate(-5deg) translateY(0); } 100% { transform: rotate(5deg) translateY(-4px); } }
+@keyframes surfBob { 0% { transform: rotate(-4deg) translateY(2px); } 100% { transform: rotate(4deg) translateY(-4px); } }
+@keyframes carRide { 0% { transform: translateX(-5px) translateY(0); } 50% { transform: translateX(2px) translateY(-2px); } 100% { transform: translateX(6px) translateY(0); } }
+@keyframes rocketHover { 0% { transform: translateY(3px) rotate(-2deg); } 100% { transform: translateY(-7px) rotate(2deg); } }
+@keyframes noteFloat { 0% { transform: translateY(4px); opacity: 0.35; } 50% { transform: translateY(-7px); opacity: 1; } 100% { transform: translateY(-12px); opacity: 0.15; } }
+@keyframes surfLineWash { 0% { transform: translateX(-4px); } 100% { transform: translateX(4px); } }
+
+@media (max-width: 390px) {
+  .scenic-svg { width: 72px; height: 72px; }
+  .row-prop-slot.side-right { right: 6px; }
+  .row-prop-slot.side-left { left: 6px; }
 }
 
 /* ==================== OVERLAY (LESSON & LIVE CALL) ==================== */
