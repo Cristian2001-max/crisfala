@@ -1,4 +1,4 @@
-const CACHE_NAME = "crisfala-pwa-v9";
+const CACHE_NAME = "crisfala-pwa-v10";
 const ASSETS = [
   "./",
   "./index.html",

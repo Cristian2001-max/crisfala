@@ -783,14 +783,14 @@
 
   const USA_ZONES = [
     "🗽 Nueva York · Estatua de la Libertad",
-    "🏖️ California · Playa de Santa Mónica",
+    "🏙️ Manhattan · Times Square & Central Park",
     "🌉 San Francisco · Puente Golden Gate",
-    "🏀 Los Ángeles · Costa & Basket",
-    "🛣️ Ruta 66 · Gran Cañón",
-    "🌴 Miami Beach · Ocean Drive",
+    "🏀 Chicago & NBA · Cancha de Basket",
+    "🛣️ Ruta 66 · Gran Cañón de Arizona",
+    "🏛️ Washington D.C. · Capitolio & Obelisco",
     "🎬 Hollywood Hills · Paseo de la Fama",
-    "🤠 Austin & Texas · Música en Vivo",
-    "🚀 Florida · Centro Espacial",
+    "🤠 Texas & Nashville · Música en Vivo",
+    "🚀 Cabo Cañaveral · Centro Espacial NASA",
     "🏆 Gran Final · Costa a Costa USA"
   ];
 
@@ -962,13 +962,13 @@
             </g>
           </g>
 
-          <!-- PUENTE GOLDEN GATE (derecha) -->
+          <!-- Puente Golden Gate (derecha) -->
           <g>
-            <!-- Colinas de California -->
-            <path d="M236 124 Q305 82 420 96 L420 124 Z" fill="#D97706" opacity="0.45"/>
+            <!-- Montañas / Cañón al fondo -->
+            <path d="M236 126 Q295 88 358 102 Q392 92 420 108 L420 126 Z" fill="#B45309" opacity="0.55"/>
             <!-- Torres rojas -->
-            <rect x="256" y="56" width="7" height="68" fill="#DC2626"/>
-            <rect x="348" y="56" width="7" height="68" fill="#DC2626"/>
+            <rect x="256" y="56" width="7" height="70" fill="#DC2626"/>
+            <rect x="348" y="56" width="7" height="70" fill="#DC2626"/>
             <rect x="254" y="68" width="11" height="3" fill="#B91C1C"/>
             <rect x="254" y="84" width="11" height="3" fill="#B91C1C"/>
             <rect x="346" y="68" width="11" height="3" fill="#B91C1C"/>
@@ -979,11 +979,11 @@
             <rect x="220" y="97" width="200" height="5" fill="#B91C1C"/>
           </g>
 
-          <!-- Bahía azul + olas animadas + Playa de California -->
-          <rect x="0" y="118" width="420" height="22" fill="url(#us-bay-${unitNum})"/>
-          <path class="anim-wave-1" d="M-20 128 Q15 123 50 128 T120 128 T190 128 T260 128 T330 128 T400 128 T460 128" fill="none" stroke="#BAE6FD" stroke-width="2.4" stroke-linecap="round" opacity="0.75"/>
-          <path d="M0 136 Q110 129 220 137 T420 134 L420 156 L0 156 Z" fill="#FDE68A"/>
-          <path d="M0 145 Q120 140 240 146 T420 143 L420 156 L0 156 Z" fill="#FBD38D"/>
+          <!-- Río Hudson / Parque Central y Avenida Americana (sin playa) -->
+          <rect x="0" y="120" width="420" height="14" fill="url(#us-bay-${unitNum})" opacity="0.88"/>
+          <path d="M0 132 Q105 126 210 133 T420 130 L420 156 L0 156 Z" fill="#2F855A"/>
+          <path d="M0 143 L420 143 L420 156 L0 156 Z" fill="#334155"/>
+          <line x1="8" y1="150" x2="412" y2="150" stroke="#FACC15" stroke-width="2.4" stroke-dasharray="14 10" opacity="0.9"/>
         </svg>
         <div class="world-zone-pill pill-us">${escHtml(zone)}</div>
       </div>
@@ -1242,34 +1242,36 @@
         <span class="prop-tag">🚕 NYC 66</span>
       </div>`,
 
-      // 2: Skater Californiano + Palmera Santa Mónica
+      // 2: Músico Cowboy / Country de EE.UU. con guitarra y sombrero
       `
-      <div class="scenic-prop" title="California Beach">
+      <div class="scenic-prop" title="Música y Cultura USA">
         <svg viewBox="0 0 96 96" class="scenic-svg">
-          <g class="anim-palm" style="transform-origin:78px 84px">
-            <path d="M78 84 Q82 54 70 26" stroke="#92400E" stroke-width="5" fill="none" stroke-linecap="round"/>
-            <path d="M70 26 Q52 18 46 28" stroke="#16A34A" stroke-width="5" fill="none" stroke-linecap="round"/>
-            <path d="M70 26 Q86 16 92 26" stroke="#22C55E" stroke-width="5" fill="none" stroke-linecap="round"/>
-            <path d="M70 26 Q62 10 54 14" stroke="#22C55E" stroke-width="4.5" fill="none" stroke-linecap="round"/>
-          </g>
-          <g class="anim-surf" style="transform-origin:40px 72px">
-            <!-- Skateboard -->
-            <rect x="16" y="74" width="44" height="6" rx="3" fill="#2563EB"/>
-            <circle cx="25" cy="82" r="4" fill="#EF4444"/><circle cx="51" cy="82" r="4" fill="#EF4444"/>
-            <!-- Skater -->
-            <line x1="32" y1="58" x2="28" y2="73" stroke="#1E3A8A" stroke-width="5" stroke-linecap="round"/>
-            <line x1="42" y1="58" x2="46" y2="73" stroke="#1E3A8A" stroke-width="5" stroke-linecap="round"/>
-            <rect x="27" y="37" width="21" height="22" rx="6" fill="#38BDF8"/>
-            <line x1="27" y1="42" x2="14" y2="47" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round"/>
-            <line x1="48" y1="42" x2="60" y2="36" stroke="#F59E0B" stroke-width="4.5" stroke-linecap="round"/>
-            <circle cx="37" cy="26" r="9.5" fill="#FDBA74"/>
-            <!-- Gorra roja hacia atrás -->
-            <path d="M28 24 Q37 14 46 24 Z" fill="#EF4444"/>
-            <rect x="22" y="21" width="9" height="3.2" rx="1.5" fill="#DC2626"/>
-            <circle cx="35" cy="27" r="1.4" fill="#0F172A"/><circle cx="41" cy="27" r="1.4" fill="#0F172A"/>
+          <ellipse cx="46" cy="86" rx="22" ry="5.5" fill="rgba(15,23,42,0.28)"/>
+          <text x="12" y="28" font-size="14" class="anim-note-1">🎵</text>
+          <text x="72" y="24" font-size="13" class="anim-note-2">🎸</text>
+          <g class="anim-samba" style="transform-origin:46px 80px">
+            <!-- Botas y jeans -->
+            <line x1="40" y1="64" x2="36" y2="81" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/>
+            <line x1="52" y1="64" x2="56" y2="81" stroke="#1D4ED8" stroke-width="6" stroke-linecap="round"/>
+            <ellipse cx="35" cy="83" rx="6" ry="3.2" fill="#78350F"/>
+            <ellipse cx="57" cy="83" rx="6" ry="3.2" fill="#78350F"/>
+            <!-- Camisa americana a cuadros + chaleco -->
+            <rect x="33" y="36" width="26" height="28" rx="7" fill="#DC2626" stroke="#FFFFFF" stroke-width="1.6"/>
+            <path d="M35 37 L42 54 L35 58 Z M57 37 L50 54 L57 58 Z" fill="#92400E"/>
+            <!-- Guitarra acústica -->
+            <ellipse cx="54" cy="54" rx="10" ry="8" fill="#F59E0B" stroke="#78350F" stroke-width="1.6"/>
+            <circle cx="54" cy="54" r="2.6" fill="#78350F"/>
+            <line x1="62" y1="49" x2="78" y2="39" stroke="#78350F" stroke-width="3.5" stroke-linecap="round"/>
+            <!-- Cabeza + sombrero cowboy -->
+            <circle cx="46" cy="26" r="10" fill="#FDBA74"/>
+            <ellipse cx="46" cy="18" rx="18" ry="4" fill="#92400E"/>
+            <path d="M35 18 Q40 7 46 11 Q52 7 57 18 Z" fill="#B45309"/>
+            <rect x="36" y="15.5" width="20" height="2.6" rx="1" fill="#FACC15"/>
+            <circle cx="42.5" cy="26" r="1.4" fill="#0F172A"/><circle cx="49.5" cy="26" r="1.4" fill="#0F172A"/>
+            <path d="M42.5 30.5 Q46 33.5 49.5 30.5" stroke="#7C2D12" stroke-width="1.8" fill="none" stroke-linecap="round"/>
           </g>
         </svg>
-        <span class="prop-tag">🛹 Cali</span>
+        <span class="prop-tag">🤠 USA Live</span>
       </div>`,
 
       // 3: Letrero HOLLYWOOD + Estrella dorada
@@ -1346,14 +1348,46 @@
   }
 
   function renderWorldWaterBackdrop() {
-    const sea1 = isEn() ? "#0284C7" : "#06B6D4";
-    const sea2 = isEn() ? "#38BDF8" : "#22D3EE";
+    if (isEn()) {
+      // Estados Unidos: mapa urbano estilo Manhattan + Central Park + edificios iluminados (sin playa)
+      return `
+        <div class="world-usa-decor" aria-hidden="true">
+          <svg class="usa-decor-svg" viewBox="0 0 360 800" preserveAspectRatio="none">
+            <rect x="0" y="0" width="26" height="800" fill="rgba(15, 23, 42, 0.28)"/>
+            <rect x="334" y="0" width="26" height="800" fill="rgba(15, 23, 42, 0.28)"/>
+            <!-- Árboles estilizados de Central Park -->
+            <g fill="#22C55E" opacity="0.52">
+              <circle cx="16" cy="95" r="14"/><circle cx="24" cy="112" r="11"/>
+              <circle cx="344" cy="220" r="15"/><circle cx="336" cy="240" r="11"/>
+              <circle cx="18" cy="390" r="15"/><circle cx="28" cy="408" r="10"/>
+              <circle cx="342" cy="540" r="14"/><circle cx="334" cy="560" r="11"/>
+              <circle cx="16" cy="690" r="15"/>
+            </g>
+            <!-- Edificios icónicos al margen -->
+            <g fill="#1E293B" opacity="0.62">
+              <rect x="336" y="70" width="22" height="54" rx="2"/>
+              <rect x="4" y="230" width="20" height="62" rx="2"/>
+              <rect x="336" y="370" width="22" height="58" rx="2"/>
+              <rect x="4" y="520" width="20" height="64" rx="2"/>
+              <rect x="336" y="660" width="22" height="60" rx="2"/>
+            </g>
+            <!-- Ventanas iluminadas -->
+            <g fill="#FDE047" opacity="0.78">
+              <rect x="342" y="80" width="4" height="4"/><rect x="349" y="92" width="4" height="4"/>
+              <rect x="10" y="244" width="4" height="4"/><rect x="16" y="260" width="4" height="4"/>
+              <rect x="342" y="384" width="4" height="4"/><rect x="349" y="400" width="4" height="4"/>
+              <rect x="10" y="536" width="4" height="4"/><rect x="16" y="552" width="4" height="4"/>
+            </g>
+          </svg>
+        </div>
+      `;
+    }
     return `
       <div class="world-water-edge" aria-hidden="true">
         <svg class="water-edge-svg" viewBox="0 0 80 800" preserveAspectRatio="none">
-          <path d="M80 0 L34 0 Q10 65 36 130 T32 260 T38 390 T28 520 T36 650 T30 800 L80 800 Z" fill="${sea1}" opacity="0.92"/>
+          <path d="M80 0 L34 0 Q10 65 36 130 T32 260 T38 390 T28 520 T36 650 T30 800 L80 800 Z" fill="#06B6D4" opacity="0.92"/>
           <path class="anim-surf-line" d="M34 0 Q10 65 36 130 T32 260 T38 390 T28 520 T36 650 T30 800" fill="none" stroke="#E0F2FE" stroke-width="5" stroke-linecap="round" opacity="0.88"/>
-          <path class="anim-surf-line-2" d="M48 0 Q26 65 50 130 T46 260 T52 390 T42 520 T50 650 T44 800" fill="none" stroke="${sea2}" stroke-width="4" stroke-dasharray="18 14" stroke-linecap="round" opacity="0.72"/>
+          <path class="anim-surf-line-2" d="M48 0 Q26 65 50 130 T46 260 T52 390 T42 520 T50 650 T44 800" fill="none" stroke="#22D3EE" stroke-width="4" stroke-dasharray="18 14" stroke-linecap="round" opacity="0.72"/>
         </svg>
       </div>
     `;
