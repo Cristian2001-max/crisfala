@@ -146,6 +146,7 @@
   }
 
   async function joinRoom({ workerUrl, roomCode, pin, slot, displayName, partnerName, avatar }) {
+    const prev = getConfig();
     const cleanSlot = slot === "p2" ? "p2" : "p1";
     const defName = cleanSlot === "p2" ? "Jenni" : "Cristian";
     const defPartner = cleanSlot === "p2" ? "Cristian" : "Jenni";
@@ -159,6 +160,10 @@
       partnerName: (partnerName || "").trim() || defPartner,
       avatar: cleanAvatar
     });
+
+    if (prev.roomCode !== saved.roomCode || prev.slot !== saved.slot) {
+      localStorage.removeItem(BOARD_KEY);
+    }
 
     const res = await apiPost("/api/join", {
       roomCode: saved.roomCode,
@@ -253,6 +258,7 @@
       if (!q.some((x) => x.eventId === payload.eventId)) {
         q.push(payload);
         saveQueue(q);
+        emit("queue", q.length);
       }
       return { synced: false, offline: true, queued: q.length };
     }

@@ -280,12 +280,21 @@
       p.rachaDias = 0;
     }
     if (p.corazones < 5) {
-      const gained = Math.floor((Date.now() - (p.ultimoHeartTs || Date.now())) / 600000);
+      const baseTs = p.ultimoHeartTs || Date.now();
+      const elapsed = Math.max(0, Date.now() - baseTs);
+      const gained = Math.floor(elapsed / 600000);
       if (gained > 0) {
         p.corazones = Math.min(5, p.corazones + gained);
-        p.ultimoHeartTs = Date.now();
+        p.ultimoHeartTs = p.corazones >= 5 ? Date.now() : (baseTs + gained * 600000);
       }
     }
+  }
+
+  function minutesUntilNextHeart() {
+    if (progress.corazones >= 5) return 0;
+    const elapsed = Math.max(0, Date.now() - (progress.ultimoHeartTs || Date.now()));
+    const remMs = Math.max(0, 600000 - (elapsed % 600000));
+    return Math.max(1, Math.ceil(remMs / 60000));
   }
 
   function addXpAndTouchStreak(amount) {
@@ -532,7 +541,11 @@
 
   function normPt(str, keepAccents = false) {
     let s = (str || "").toLowerCase().trim();
+    // Normalizar comillas tipográficas de iPhone Safari (I’m -> I'm)
+    s = s.replace(/[\u2018\u2019\u2032`]/g, "'").replace(/[\u201C\u201D]/g, '"');
     if (!keepAccents) s = stripAccents(s);
+    // Preservar contracciones inglesas equivalentes quitando apóstrofe sin romper palabras (don't -> dont)
+    s = s.replace(/([a-z0-9])'([a-z0-9])/g, "$1$2");
     return s.replace(/[¿?¡!.,;:()"'«»\-]+/g, " ").replace(/\s+/g, " ").trim();
   }
 
@@ -631,12 +644,24 @@
     return { score, passed: score >= 68, transcript: spoken.trim(), wordResults };
   }
 
-  // ==================== MASCOT SVG (TECKEL MINIATURA CAMISA BRASIL #10) ====================
+  // ==================== MASCOT SVG (CRIS TECKEL — CAMISA REACTIVA BRASIL / USA #10) ====================
   function renderMascotSVG(size = 86, state = "idle", idAttr = "") {
+    const usa = isEn();
+    const bgFill = state === "happy" || state === "celebrate" ? "#102E1C" : (usa ? "#13213A" : "#28131A");
+    const jerseyFill = usa ? "#2563EB" : "#FFDF00";
+    const jerseyStroke = usa ? "#1D4ED8" : "#EAB308";
+    const trimColor = usa ? "#EF4444" : "#009C3B";
+    const numColor = usa ? "#FFFFFF" : "#009C3B";
+    const wave1 = usa ? "#60A5FA" : "#FFDF00";
+    const wave2 = usa ? "#EF4444" : "#009C3B";
+    const badgeSvg = usa
+      ? `<polygon points="56,77 57.6,80.4 61.4,80.8 58.6,83.3 59.3,87 56,85.1 52.7,87 53.4,83.3 50.6,80.8 54.4,80.4" fill="#FFFFFF" />`
+      : `<polygon points="56,77 62,82 56,87 50,82" fill="#009C3B" stroke="#FFFFFF" stroke-width="0.9" /><circle cx="56" cy="82" r="2.6" fill="#002776" />`;
+
     return `
       <span class="mascot-wrap" style="width:${size}px;height:${size}px">
-        <svg ${idAttr ? `id="${idAttr}"` : ""} class="mascot-svg state-${state}" viewBox="0 0 128 128" width="${size}" height="${size}" aria-label="Cris teckel con camisa de Brasil">
-          <circle cx="64" cy="70" r="52" fill="${state === "happy" || state === "celebrate" ? "#102E1C" : "#28131A"}" />
+        <svg ${idAttr ? `id="${idAttr}"` : ""} class="mascot-svg state-${state}" viewBox="0 0 128 128" width="${size}" height="${size}" aria-label="${usa ? "Cris teckel con camisa USA" : "Cris teckel con camisa de Brasil"}">
+          <circle cx="64" cy="70" r="52" fill="${bgFill}" />
           <ellipse cx="62" cy="110" rx="40" ry="5" fill="#080A0E" />
           <g class="teckel-body">
             <!-- Colita -->
@@ -648,22 +673,21 @@
             <ellipse cx="90" cy="95" rx="8" ry="8" fill="#E3A05B" stroke="#3D1E10" stroke-width="1.5" />
             <!-- Cuerpo salchicha -->
             <ellipse cx="72" cy="83" rx="30" ry="16" fill="#542A17" stroke="#7A4024" stroke-width="1.8" />
-            <!-- Camisa de Brasil Amarelinha -->
-            <ellipse cx="69" cy="82.5" rx="26" ry="15.5" fill="#FFDF00" stroke="#EAB308" stroke-width="1.8" />
-            <path d="M89 72 Q97 82 89 93" stroke="#009C3B" stroke-width="4.5" stroke-linecap="round" fill="none" />
-            <line x1="54" y1="72" x2="86" y2="72" stroke="#009C3B" stroke-width="2.5" stroke-linecap="round" />
-            <!-- Escudo mini Brasil -->
-            <polygon points="56,77 62,82 56,87 50,82" fill="#009C3B" stroke="#FFFFFF" stroke-width="0.9" />
-            <circle cx="56" cy="82" r="2.6" fill="#002776" />
+            <!-- Camisa reactiva (Brasil #10 / USA #10) -->
+            <ellipse cx="69" cy="82.5" rx="26" ry="15.5" fill="${jerseyFill}" stroke="${jerseyStroke}" stroke-width="1.8" />
+            <path d="M89 72 Q97 82 89 93" stroke="${trimColor}" stroke-width="4.5" stroke-linecap="round" fill="none" />
+            <line x1="54" y1="72" x2="86" y2="72" stroke="${trimColor}" stroke-width="2.5" stroke-linecap="round" />
+            <!-- Escudo / Estrella -->
+            ${badgeSvg}
             <!-- Número 10 -->
-            <text x="75" y="87" text-anchor="middle" fill="#009C3B" font-size="13" font-weight="900" font-family="sans-serif">10</text>
+            <text x="75" y="87" text-anchor="middle" fill="${numColor}" font-size="13" font-weight="900" font-family="sans-serif">10</text>
             <!-- Patitas delanteras -->
             <ellipse cx="53" cy="96" rx="7" ry="7.5" fill="#F4BE7E" stroke="#3D1E10" stroke-width="1.5" />
             <ellipse cx="66" cy="96" rx="7" ry="7.5" fill="#F4BE7E" stroke="#3D1E10" stroke-width="1.5" />
-            <path d="M59 91 Q66 96 73 91" fill="#FFDF00" stroke="#009C3B" stroke-width="2" />
-            <!-- Cuello verde camisa -->
-            <line x1="44" y1="74" x2="66" y2="76" stroke="#009C3B" stroke-width="8" stroke-linecap="round" />
-            <line x1="46" y1="75" x2="64" y2="77" stroke="#FFDF00" stroke-width="2.5" stroke-linecap="round" />
+            <path d="M59 91 Q66 96 73 91" fill="${jerseyFill}" stroke="${trimColor}" stroke-width="2" />
+            <!-- Cuello camisa -->
+            <line x1="44" y1="74" x2="66" y2="76" stroke="${trimColor}" stroke-width="8" stroke-linecap="round" />
+            <line x1="46" y1="75" x2="64" y2="77" stroke="${jerseyFill}" stroke-width="2.5" stroke-linecap="round" />
             <!-- Oreja trasera -->
             <g class="teckel-ears">
               <ellipse cx="69" cy="60" rx="10" ry="17" fill="#3D1E10" stroke="#7A4024" stroke-width="1.5" />
@@ -707,10 +731,10 @@
               <circle cx="60" cy="41" r="5.8" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
               <circle cx="67.5" cy="42" r="5.2" fill="#FFFFFF" stroke="#E2E8F0" stroke-width="1" />
             </g>
-            <!-- Ondas de voz Brasil -->
+            <!-- Ondas de voz -->
             <g class="sound-waves">
-              <path d="M16 52 Q10 60 16 68" stroke="#FFDF00" stroke-width="2.5" stroke-linecap="round" fill="none" />
-              <path d="M10 47 Q2 60 10 73" stroke="#009C3B" stroke-width="2.5" stroke-linecap="round" fill="none" />
+              <path d="M16 52 Q10 60 16 68" stroke="${wave1}" stroke-width="2.5" stroke-linecap="round" fill="none" />
+              <path d="M10 47 Q2 60 10 73" stroke="${wave2}" stroke-width="2.5" stroke-linecap="round" fill="none" />
             </g>
           </g>
         </svg>
@@ -730,7 +754,8 @@
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")
-      .replace(/"/g, "&quot;");
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
   }
 
   function showToast(msg) {
@@ -1526,8 +1551,9 @@
           </div>
           ${renderDailyGoalRing()}
         </div>
-        <div class="hero-actions">
+        <div class="hero-actions" style="grid-template-columns:1fr auto auto">
           <button id="btn-hero-start" class="btn-3d" type="button">▶ CONTINUAR: ${escHtml(nextObj ? nextObj.titulo.toUpperCase() : "NIVEL 1")}</button>
+          <button id="btn-hero-locate" class="btn-3d slate" type="button" title="Ir a mi nivel actual">🎯</button>
           <button id="btn-hero-call" class="btn-3d green" type="button" title="Llamada IA en vivo">📞</button>
         </div>
       </section>
@@ -1617,6 +1643,16 @@
     document.getElementById("btn-duel-mini-open")?.addEventListener("click", () => showTab("perfil"));
     document.getElementById("btn-hero-start")?.addEventListener("click", () => {
       if (nextObj) startLesson(nextObj);
+    });
+    document.getElementById("btn-hero-locate")?.addEventListener("click", () => {
+      const owner = units.find((u) => u.lecciones.some((l) => l.id === nextId));
+      if (owner && expandedUnitId !== owner.id) {
+        expandedUnitId = owner.id;
+        renderMapView(container);
+      }
+      setTimeout(() => {
+        container.querySelector(".node-btn.active-node")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      }, 60);
     });
     document.getElementById("btn-hero-call")?.addEventListener("click", () => showTab("llamada"));
     container.querySelectorAll("[data-uid]").forEach((btn) => {
@@ -1718,10 +1754,12 @@
     const key = getApiKey();
     if (!key) {
       return {
-        habla_pt: "Oi! Antes de conversar, adicione sua Gemini API Key na aba Perfil do seu iPhone.",
+        habla_pt: isEn()
+          ? "Hi! Before we chat, please add your Gemini API Key in the Profile tab."
+          : "Oi! Antes de conversar, adicione sua Gemini API Key na aba Perfil do seu iPhone.",
         traduccion_es: "¡Hola! Antes de conversar, agrega tu Gemini API Key en la pestaña Perfil de tu iPhone.",
         correccion: "Ve a 🏆 Perfil → Clave API de Gemini y pégala (se guarda solo en tu teléfono).",
-        sugerencia_pt: "Tudo bem, vou configurar agora!"
+        sugerencia_pt: isEn() ? "Got it, I'll set it up now!" : "Tudo bem, vou configurar agora!"
       };
     }
 
@@ -1731,7 +1769,7 @@
       cleanHistory.shift();
     }
     if (!cleanHistory.length) {
-      cleanHistory = [{ role: "user", parts: [{ text: "Oi professor! Vamos começar." }] }];
+      cleanHistory = [{ role: "user", parts: [{ text: isEn() ? "Hi teacher! Let's start." : "Oi professor! Vamos começar." }] }];
     }
 
     let lastErrDetail = "";
@@ -1777,10 +1815,12 @@
         clearTimeout(timer);
         if (String(err?.message).includes("API_KEY_INVALID")) {
           return {
-            habla_pt: "Ops! A sua chave da API Gemini parece inválida. Verifique na aba Perfil.",
+            habla_pt: isEn()
+              ? "Oops! Your Gemini API key seems invalid. Please check it in the Profile tab."
+              : "Ops! A sua chave da API Gemini parece inválida. Verifique na aba Perfil.",
             traduccion_es: "¡Ups! Tu clave de Gemini parece inválida. Verifícala en la pestaña Perfil.",
             correccion: "Asegúrate de pegar una clave válida de Google AI Studio (AIza...) sin espacios.",
-            sugerencia_pt: "Vou verificar agora!"
+            sugerencia_pt: isEn() ? "I'll check it right now!" : "Vou verificar agora!"
           };
         }
         lastErrDetail = err?.name === "AbortError" ? `Timeout en ${model}` : String(err?.message || "Error de red");
@@ -1788,10 +1828,12 @@
     }
 
     return {
-      habla_pt: "Desculpa, tive um pequeno problema de conexão agora. Pode tentar de novo?",
+      habla_pt: isEn()
+        ? "Sorry, I had a quick connection hiccup. Could you try again?"
+        : "Desculpa, tive um pequeno problema de conexão agora. Pode tentar de novo?",
       traduccion_es: "Disculpa, tuve un pequeño problema de conexión ahora. ¿Puedes intentar de nuevo?",
       correccion: `Detalle técnico: ${lastErrDetail || "sin respuesta del servidor"}. Prueba tu clave en 🏆 Perfil.`,
-      sugerencia_pt: "Oi professor, tudo bem?"
+      sugerencia_pt: isEn() ? "Hi teacher, how are you?" : "Oi professor, tudo bem?"
     };
   }
 
@@ -1808,7 +1850,7 @@
           headers: { "Content-Type": "application/json" },
           signal: controller.signal,
           body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text: "Responde solo: OK Brasil" }] }],
+            contents: [{ role: "user", parts: [{ text: "Responde solo: OK CrisFala" }] }],
             generationConfig: { maxOutputTokens: 20 }
           })
         });
@@ -1857,6 +1899,9 @@
       showToast("🔑 Primero pega tu Gemini API Key en Perfil");
       showTab("perfil");
       return;
+    }
+    if (callSession && callSession.timerId) {
+      clearInterval(callSession.timerId);
     }
     // Desbloquear audio de síntesis de voz en iOS Safari dentro del clic del usuario
     unlockIosSpeech();
@@ -2078,6 +2123,9 @@
 
     callSession.messages.push({ role: "user", pt: text });
     callSession.contents.push({ role: "user", parts: [{ text }] });
+    if (callSession.contents.length > 20) {
+      callSession.contents = [callSession.contents[0], ...callSession.contents.slice(-16)];
+    }
     if (callSession.contents.length > 16) {
       callSession.contents = callSession.contents.slice(-16);
       while (callSession.contents.length && callSession.contents[0].role !== "user") {
@@ -2934,17 +2982,36 @@
       <section class="card">
         <h3 style="margin:0 0 6px;font-size:15px">🔁 Repaso Inteligente & Corazones</h3>
         <p style="margin:0 0 12px;font-size:12px;color:var(--text-sec)">
-          Errores acumulados por reforzar: <strong>${Object.keys(progress.erroresFrecuentes).length}</strong> · Corazones: <strong>❤️ ${progress.corazones}/5</strong>
+          Errores acumulados por reforzar: <strong>${Object.keys(progress.erroresFrecuentes).length}</strong> · Corazones: <strong>❤️ ${progress.corazones}/5</strong>${progress.corazones < 5 ? ` · Próximo en ~${minutesUntilNextHeart()} min` : " (llenos)"}
         </p>
         <button id="btn-start-review" class="btn-3d green full" type="button">❤️ Practicar Repaso (+2 Corazones)</button>
       </section>
 
-      <!-- Ajustes & Ligas -->
+      <!-- Ajustes, Meta Diaria, Respaldo & Ligas -->
       <section class="card">
         <div style="display:flex;justify-content:space-between;align-items:center">
           <span style="font-size:14px;font-weight:700">🔔 Efectos de sonido</span>
           <button id="btn-toggle-sfx" class="btn-ghost" type="button">${progress.sfxEnabled ? "Activados ✓" : "Silenciados"}</button>
         </div>
+
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <span style="font-size:13px;font-weight:700">🎯 Meta diaria de XP</span>
+            <span style="font-size:11.5px;color:var(--gold-bright);font-weight:800">${progress.metaDiaria || 50} XP/día</span>
+          </div>
+          <div class="goal-pills-grid">
+            ${[30, 50, 100, 150].map((g) => `<button class="btn-ghost ${(progress.metaDiaria || 50) === g ? "accent-btn" : ""}" data-goal-xp="${g}" type="button">${g} XP</button>`).join("")}
+          </div>
+        </div>
+
+        <div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--border)">
+          <div style="font-size:13px;font-weight:700;margin-bottom:8px">💾 Respaldo de progreso (180 niveles)</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button id="btn-export-prog" class="btn-ghost" type="button">📤 Copiar respaldo</button>
+            <button id="btn-import-prog" class="btn-ghost" type="button">📥 Restaurar</button>
+          </div>
+        </div>
+
         <div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--border)">
           <div style="display:flex;justify-content:space-between;align-items:baseline;margin-bottom:4px">
             <strong style="font-size:13px">🏆 Escalera de Ligas</strong>
@@ -3005,6 +3072,40 @@
       saveProgress();
       renderProfileView(container);
     };
+    container.querySelectorAll("[data-goal-xp]").forEach((btn) => {
+      btn.onclick = () => {
+        progress.metaDiaria = Number(btn.dataset.goalXp) || 50;
+        saveProgress();
+        showToast(`🎯 Meta diaria ajustada a ${progress.metaDiaria} XP`);
+        renderProfileView(container);
+      };
+    });
+    document.getElementById("btn-export-prog")?.addEventListener("click", async () => {
+      const encoded = btoa(unescape(encodeURIComponent(JSON.stringify(progress))));
+      try {
+        await navigator.clipboard.writeText(encoded);
+        showToast("📤 Código de respaldo copiado al portapapeles");
+      } catch (_) {
+        window.prompt("Copia y guarda tu código de respaldo:", encoded);
+      }
+    });
+    document.getElementById("btn-import-prog")?.addEventListener("click", () => {
+      const raw = window.prompt("Pega aquí tu código de respaldo de CrisFala:");
+      if (!raw || !raw.trim()) return;
+      try {
+        const parsed = JSON.parse(decodeURIComponent(escape(atob(raw.trim()))));
+        if (!parsed || typeof parsed !== "object" || typeof parsed.xp !== "number") {
+          throw new Error("Formato inválido");
+        }
+        progress = { ...defaultProgress(), ...parsed };
+        refreshDailyAndHearts(progress);
+        saveProgress();
+        showToast("✅ Progreso restaurado correctamente");
+        renderProfileView(container);
+      } catch (_) {
+        showToast("❌ Código de respaldo inválido");
+      }
+    });
   }
 
   function startSmartReview() {
@@ -3645,6 +3746,19 @@
       btn.addEventListener("click", () => showTab(btn.dataset.tab));
     });
     document.getElementById("btn-lang-switch")?.addEventListener("click", openLanguagePickerModal);
+    document.getElementById("hud-streak")?.addEventListener("click", () => {
+      showToast(`🔥 Racha: ${progress.rachaDias}d · Hoy: ${progress.xpHoy}/${progress.metaDiaria || 50} XP`);
+    });
+    document.getElementById("hud-xp")?.addEventListener("click", () => showTab("perfil"));
+    document.getElementById("hud-hearts")?.addEventListener("click", () => {
+      refreshDailyAndHearts();
+      updateHud();
+      showToast(
+        progress.corazones >= 5
+          ? "❤️ Tienes los 5 corazones llenos"
+          : `❤️ ${progress.corazones}/5 · Próximo corazón en ~${minutesUntilNextHeart()} min (o haz Repaso en Perfil)`
+      );
+    });
     document.getElementById("modal-root")?.addEventListener("click", (e) => {
       if (e.target.id === "modal-root") e.currentTarget.classList.add("hidden");
     });
@@ -3681,6 +3795,23 @@
               if (fresh) {
                 oldBar.replaceWith(fresh);
                 fresh.addEventListener("click", () => showTab("perfil"));
+              }
+            }
+          } else if (activeTab === "perfil") {
+            // Actualizar marcador en vivo en Perfil solo si el usuario no está escribiendo dentro de un campo
+            const activeTag = document.activeElement?.tagName || "";
+            const detailsOpen = Boolean(document.querySelector("#duel-section details[open]"));
+            if (!["INPUT", "TEXTAREA"].includes(activeTag) && !detailsOpen) {
+              const mainEl = document.getElementById("main-view");
+              const oldSec = document.getElementById("duel-section");
+              if (mainEl && oldSec) {
+                const tmp = document.createElement("div");
+                tmp.innerHTML = renderDuelProfileHtml().trim();
+                const freshSec = tmp.firstElementChild;
+                if (freshSec) {
+                  oldSec.replaceWith(freshSec);
+                  bindDuelProfileEvents(mainEl);
+                }
               }
             }
           }
