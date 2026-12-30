@@ -7,6 +7,7 @@
   const CONFIG_KEY = "crisfala_duel_config_v1";
   const BOARD_KEY = "crisfala_duel_board_cache_v1";
   const QUEUE_KEY = "crisfala_duel_queue_v1";
+  const DEFAULT_WORKER_URL = "https://crisfala-duel.crisfala-dev.workers.dev";
 
   const listeners = new Set();
   let pollTimer = null;
@@ -28,7 +29,7 @@
 
   function getConfig() {
     const def = {
-      workerUrl: "",
+      workerUrl: DEFAULT_WORKER_URL,
       roomCode: "CRISJENNI",
       pin: "",
       slot: "p1",
@@ -39,7 +40,12 @@
       lastSeenChampionMonth: ""
     };
     const saved = safeParse(localStorage.getItem(CONFIG_KEY), null);
-    return saved && typeof saved === "object" ? { ...def, ...saved } : def;
+    if (saved && typeof saved === "object") {
+      const merged = { ...def, ...saved };
+      if (!merged.workerUrl) merged.workerUrl = DEFAULT_WORKER_URL;
+      return merged;
+    }
+    return def;
   }
 
   function saveConfig(patch) {
