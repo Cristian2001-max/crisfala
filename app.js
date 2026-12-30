@@ -331,6 +331,8 @@
   }
 
   // ==================== AUDIO & SFX (iOS COMPATIBLE) ====================
+  let sfxSuspendTimer = null;
+
   function playSfx(kind) {
     if (!progress.sfxEnabled) return;
     try {
@@ -361,6 +363,13 @@
         osc.stop(now + offset + dur);
         offset += dur * 0.9;
       }
+      // Suspender AudioContext tras terminar el sonido para no bloquear el micrófono de iOS Safari en el siguiente intento
+      clearTimeout(sfxSuspendTimer);
+      sfxSuspendTimer = setTimeout(() => {
+        if (audioCtx && audioCtx.state === "running") {
+          audioCtx.suspend().catch(() => {});
+        }
+      }, Math.max(320, Math.round((offset + 0.15) * 1000)));
     } catch (_) {}
   }
 
@@ -413,34 +422,48 @@
   }
 
   // ==================== MICROPHONE (OPTIMIZADO PARA iPHONE SAFARI / PWA) ====================
+  let pendingMicRetryTimer = null;
+
   function supportsSpeechRecognition() {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
 
+  function detachAndAbortRec(rec) {
+    if (!rec) return;
+    try { rec.onresult = null; } catch (_) {}
+    try { rec.onerror = null; } catch (_) {}
+    try { rec.onend = null; } catch (_) {}
+    try { rec.abort(); } catch (_) {}
+  }
+
   function stopRecognition(forceAbort = false) {
+    clearTimeout(pendingMicRetryTimer);
+    pendingMicRetryTimer = null;
     if (activeRecognition) {
       const rec = activeRecognition;
       if (forceAbort) {
         activeRecognition = null;
-        try { rec.abort(); } catch (_) {}
+        detachAndAbortRec(rec);
       } else {
         // stop() dispara onend entregando lo que iOS Safari ya capturó en interim/final
         try { rec.stop(); } catch (_) {
           activeRecognition = null;
+          detachAndAbortRec(rec);
         }
       }
     }
   }
 
-  function startPtRecognition({ onInterim, onFinal, onError }) {
+  function startPtRecognition({ onInterim, onFinal, onError }, retryCount = 0) {
     const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     if (!SR) {
-      onError("Reconocimiento directo no disponible aquí. Toca el cuadro de texto y usa el micrófono 🎙️ del teclado de tu iPhone.");
+      onError("Reconocimiento directo no disponible aquí. Toca el cuadro de abajo y usa el micrófono 🎙️ del teclado de tu iPhone.");
       return null;
     }
 
-    // Liberar audio en iOS para evitar choque de sesión con el micrófono
+    // Liberar audio y cualquier sesión previa de dictado en iOS antes de abrir el micrófono
     stopRecognition(true);
+    clearTimeout(sfxSuspendTimer);
     if ("speechSynthesis" in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
@@ -454,25 +477,42 @@
     rec.maxAlternatives = 1;
     rec.continuous = false;
 
+    const startedAt = Date.now();
     let finalTranscript = "";
     let latestTranscript = "";
     let delivered = false;
     let manualFallbackTimer = null;
 
+    const teardown = () => {
+      clearTimeout(manualFallbackTimer);
+      if (activeRecognition === rec) activeRecognition = null;
+      detachAndAbortRec(rec);
+    };
+
     const finishSuccess = (txt) => {
       if (delivered) return;
       delivered = true;
-      clearTimeout(manualFallbackTimer);
-      if (activeRecognition === rec) activeRecognition = null;
+      teardown();
       onFinal(txt);
     };
 
-    const finishError = (msg) => {
+    const tryAutoRetryOrError = (code, fallbackMsg) => {
       if (delivered) return;
+      const elapsed = Date.now() - startedAt;
+      // En iPhone Safari el 2.º intento consecutivo a veces dispara un error instantáneo (<1.2s) mientras iOS libera el audio anterior:
+      // reintentar 1 vez automáticamente tras 320ms resuelve el fallo sin molestar al usuario.
+      if (retryCount < 1 && elapsed < 1200 && code !== "not-allowed") {
+        delivered = true;
+        teardown();
+        pendingMicRetryTimer = setTimeout(() => {
+          pendingMicRetryTimer = null;
+          startPtRecognition({ onInterim, onFinal, onError }, retryCount + 1);
+        }, 320);
+        return;
+      }
       delivered = true;
-      clearTimeout(manualFallbackTimer);
-      if (activeRecognition === rec) activeRecognition = null;
-      onError(msg);
+      teardown();
+      onError(fallbackMsg);
     };
 
     rec.onresult = (ev) => {
@@ -491,7 +531,6 @@
 
     rec.onerror = (ev) => {
       const code = ev.error || "unknown";
-      // En iOS Safari, 'aborted' al pulsar Detener todavía puede tener texto capturado en latestTranscript
       const captured = (finalTranscript || latestTranscript).trim();
       if ((code === "aborted" || code === "no-speech") && captured) {
         finishSuccess(captured);
@@ -499,18 +538,22 @@
       }
       const map = {
         "not-allowed": "Permiso de micrófono bloqueado. En iPhone ve a Ajustes → Safari → Micrófono (Permitir) o usa el 🎙️ del teclado.",
-        "service-not-allowed": "Dictado de Siri/Safari desactivado. Activa Dictado en Ajustes → General → Teclado en tu iPhone.",
+        "service-not-allowed": "Dictado de Siri/Safari ocupado o desactivado. Intenta de nuevo o usa el 🎙️ del teclado.",
         "no-speech": "No escuché voz. Habla un poco más fuerte o acerca el iPhone.",
-        "audio-capture": "El micrófono estaba ocupado por otro audio. Vuelve a tocar el botón.",
+        "audio-capture": "El micrófono se estaba reiniciando. Toca de nuevo para hablar.",
         "network": "Error de red en el dictado de iOS. Verifica tu señal e intenta de nuevo."
       };
-      finishError(map[code] || `No se pudo captar voz (${code}). Intenta de nuevo o usa el 🎙️ del teclado.`);
+      tryAutoRetryOrError(code, map[code] || `No se pudo captar voz (${code}). Intenta de nuevo o usa el 🎙️ del teclado.`);
     };
 
     rec.onend = () => {
+      if (delivered) return;
       const out = (finalTranscript || latestTranscript).trim();
-      if (out) finishSuccess(out);
-      else finishError("No se escuchó ninguna palabra. Habla claro cerca del micrófono e intenta otra vez.");
+      if (out) {
+        finishSuccess(out);
+      } else {
+        tryAutoRetryOrError("empty-end", "No se escuchó ninguna palabra. Habla claro cerca del micrófono e intenta otra vez.");
+      }
     };
 
     // Respaldo de seguridad si iOS Safari se queda colgado más de 16s sin disparar onend
@@ -519,6 +562,7 @@
         const out = (finalTranscript || latestTranscript).trim();
         try { rec.stop(); } catch (_) {}
         if (out) finishSuccess(out);
+        else tryAutoRetryOrError("timeout", "Se agotó el tiempo de escucha. Toca de nuevo para hablar.");
       }
     }, 16000);
 
@@ -527,9 +571,7 @@
       rec.start();
       return rec;
     } catch (_) {
-      activeRecognition = null;
-      clearTimeout(manualFallbackTimer);
-      onError("El micrófono de iOS se está reiniciando. Espera 1 segundo y vuelve a tocar.");
+      tryAutoRetryOrError("start-failed", "El micrófono de iOS se está reiniciando. Espera 1 segundo y vuelve a tocar.");
       return null;
     }
   }
@@ -2344,10 +2386,17 @@
             st.style.color = "var(--success)";
           } else {
             wave.className = "wave-box error";
-            st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}»`;
+            st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
             st.style.color = "var(--gold)";
-            playSfx("wrong");
             setMascotState("studio-mascot", "sad");
+            btn.disabled = true;
+            btn.textContent = "⏳ Preparando micrófono...";
+            setTimeout(() => {
+              if (btn && !recording) {
+                btn.disabled = false;
+                btn.textContent = "🎙️ HABLAR DE NUEVO";
+              }
+            }, 450);
           }
         },
         onError: (msg) => {
@@ -2355,7 +2404,14 @@
           wave.className = "wave-box error";
           st.textContent = `⚠️ ${msg}`;
           st.style.color = "var(--error)";
-          btn.textContent = "🎙️ PULSAR PARA HABLAR";
+          btn.disabled = true;
+          btn.textContent = "⏳ Reiniciando micrófono...";
+          setTimeout(() => {
+            if (btn && !recording) {
+              btn.disabled = false;
+              btn.textContent = "🎙️ PULSAR PARA HABLAR";
+            }
+          }, 450);
         }
       });
     };
@@ -3384,52 +3440,102 @@
         </div>
         <div id="ex-spk-status" style="font-size:13px;color:var(--text-sec)">Pulsa el botón y lee la frase en voz alta 🎙️</div>
         <div id="ex-spk-words" class="word-pills"></div>
-        <button id="ex-spk-btn" class="btn-3d full" style="margin-top:12px">🎙️ PULSAR PARA HABLAR</button>
+        <button id="ex-spk-btn" class="btn-3d full" style="margin-top:12px" type="button">🎙️ PULSAR PARA HABLAR</button>
+        <div id="ex-spk-fallback" class="hidden" style="margin-top:12px;padding-top:10px;border-top:1px solid var(--border)">
+          <div style="font-size:11px;color:var(--text-sec);margin-bottom:6px">⌨️ Respaldo iPhone: toca aquí y usa el 🎙️ de tu teclado</div>
+          <div style="display:flex;gap:6px">
+            <input id="ex-spk-dict-in" class="pt-input" style="padding:9px 11px;font-size:14px" placeholder="Dicta con el teclado..." autocomplete="off" />
+            <button id="ex-spk-dict-go" class="btn-ghost accent-btn" type="button">Evaluar</button>
+          </div>
+        </div>
       </div>
     `;
     let recording = false;
+    const targetPhrase = ex.respuesta_correcta || ex.audio_pt;
+
+    const evaluateSpoken = (spoken) => {
+      const btn = document.getElementById("ex-spk-btn");
+      const wave = document.getElementById("ex-wave");
+      const st = document.getElementById("ex-spk-status");
+      const words = document.getElementById("ex-spk-words");
+      if (!btn || !wave || !st || !words || lessonSession?.checked) return;
+
+      const res = scorePronunciation(targetPhrase, spoken);
+      lessonSession.speakRes = res;
+      words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
+      if (res.passed) {
+        wave.className = "wave-box success";
+        st.textContent = `✅ ¡Genial! ${res.score}% · «${res.transcript}»`;
+        st.style.color = "var(--success)";
+        progress.pronunciacionesOk += 1;
+        applyLessonResult(true, false, false);
+      } else {
+        // No disparar playSfx("wrong") aquí para no despertar AudioContext y bloquear el 2.º intento del micrófono en iOS
+        wave.className = "wave-box error";
+        st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
+        st.style.color = "var(--gold)";
+        setMascotState("ex-mascot", "sad");
+        btn.disabled = true;
+        btn.textContent = "⏳ Preparando micrófono...";
+        setTimeout(() => {
+          if (btn && !recording && !lessonSession?.checked) {
+            btn.disabled = false;
+            btn.textContent = "🎙️ INTENTAR DE NUEVO";
+          }
+        }, 450);
+      }
+    };
+
+    document.getElementById("ex-spk-dict-go").onclick = () => {
+      const val = (document.getElementById("ex-spk-dict-in")?.value || "").trim();
+      if (val) evaluateSpoken(val);
+    };
+    document.getElementById("ex-spk-dict-in").onkeydown = (e) => {
+      if (e.key === "Enter") {
+        const val = e.target.value.trim();
+        if (val) evaluateSpoken(val);
+      }
+    };
+
     document.getElementById("ex-spk-btn").onclick = () => {
       if (lessonSession.checked) return;
       const btn = document.getElementById("ex-spk-btn");
       const wave = document.getElementById("ex-wave");
       const st = document.getElementById("ex-spk-status");
-      const words = document.getElementById("ex-spk-words");
 
-      if (recording) { stopRecognition(); recording = false; return; }
+      if (recording) {
+        recording = false;
+        btn.disabled = true;
+        btn.textContent = "⏳ Evaluando...";
+        stopRecognition();
+        return;
+      }
       recording = true;
       wave.className = "wave-box recording";
       st.textContent = "🎙️ Escuchando...";
-      st.style.color = "var(--scarlet-glow)";
+      st.style.color = "var(--accent-glow)";
       btn.textContent = "⏹️ DETENER Y EVALUAR";
 
       startPtRecognition({
         onInterim: (t) => { st.textContent = `🎙️ «${t}»`; },
         onFinal: (spoken) => {
           recording = false;
-          btn.textContent = "🎙️ INTENTAR DE NUEVO";
-          const res = scorePronunciation(ex.respuesta_correcta || ex.audio_pt, spoken);
-          lessonSession.speakRes = res;
-          words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
-          if (res.passed) {
-            wave.className = "wave-box success";
-            st.textContent = `✅ ¡Genial! ${res.score}% · «${res.transcript}»`;
-            st.style.color = "var(--success)";
-            progress.pronunciacionesOk += 1;
-            applyLessonResult(true, false, false);
-          } else {
-            wave.className = "wave-box error";
-            st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
-            st.style.color = "var(--gold)";
-            playSfx("wrong");
-            setMascotState("ex-mascot", "sad");
-          }
+          evaluateSpoken(spoken);
         },
         onError: (msg) => {
           recording = false;
           wave.className = "wave-box error";
           st.textContent = `⚠️ ${msg}`;
           st.style.color = "var(--error)";
-          btn.textContent = "🎙️ PULSAR PARA HABLAR";
+          document.getElementById("ex-spk-fallback")?.classList.remove("hidden");
+          btn.disabled = true;
+          btn.textContent = "⏳ Reiniciando micrófono...";
+          setTimeout(() => {
+            if (btn && !recording && !lessonSession?.checked) {
+              btn.disabled = false;
+              btn.textContent = "🎙️ INTENTAR DE NUEVO";
+            }
+          }, 450);
         }
       });
     };
