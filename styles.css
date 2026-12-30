@@ -1844,6 +1844,10 @@ textarea:focus-visible {
   margin: 10px 0 14px;
 }
 
+.duel-mode-tabs.duel-mode-two {
+  grid-template-columns: repeat(2, 1fr);
+}
+
 .duel-mode-btn {
   border: 1px solid transparent;
   background: transparent;
@@ -1994,12 +1998,63 @@ textarea:focus-visible {
   justify-content: space-between;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  background: rgba(250, 204, 21, 0.08);
-  border: 1px solid rgba(250, 204, 21, 0.28);
+  padding: 9px 11px;
+  border-radius: 13px;
+  background: linear-gradient(135deg, rgba(250, 204, 21, 0.14) 0%, rgba(15, 20, 32, 0.78) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.36);
   margin-top: 7px;
   font-size: 12px;
+}
+
+.hall-of-fame-box {
+  margin-top: 14px;
+  padding: 13px;
+  border-radius: 16px;
+  background: linear-gradient(165deg, rgba(250, 204, 21, 0.1) 0%, rgba(15, 20, 32, 0.85) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.35);
+}
+
+.hof-badge {
+  font-size: 10px;
+  font-weight: 800;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  color: #FEF08A;
+  white-space: nowrap;
+}
+
+.hof-current-race {
+  background: rgba(11, 15, 25, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  padding: 10px;
+}
+
+.hof-medal {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, #FDE047, #D97706);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+  box-shadow: 0 3px 10px rgba(245, 158, 11, 0.35);
+}
+
+.hof-empty-plaque {
+  margin-top: 9px;
+  padding: 9px 11px;
+  border-radius: 11px;
+  border: 1px dashed rgba(250, 204, 21, 0.35);
+  background: rgba(15, 20, 32, 0.45);
+  font-size: 11.5px;
+  color: var(--text-sec);
+  text-align: center;
+  line-height: 1.4;
 }
 
 .xp-breakdown {

@@ -36,13 +36,14 @@
       displayName: "Cristian",
       partnerName: "Jenni",
       avatar: "🐶",
-      mode: "week", // "week" | "month" | "total"
+      mode: "day", // "day" | "week"
       lastSeenChampionMonth: ""
     };
     const saved = safeParse(localStorage.getItem(CONFIG_KEY), null);
     if (saved && typeof saved === "object") {
       const merged = { ...def, ...saved };
       if (!merged.workerUrl) merged.workerUrl = DEFAULT_WORKER_URL;
+      if (!["day", "week"].includes(merged.mode)) merged.mode = "day";
       return merged;
     }
     return def;

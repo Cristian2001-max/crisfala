@@ -2374,9 +2374,36 @@
 
   function getDuelXpByMode(player, mode) {
     if (!player) return 0;
+    if (mode === "day") return Number(player.xpToday || 0);
     if (mode === "month") return Number(player.xpMonth || 0);
     if (mode === "total") return Number(player.xpTotal || 0);
     return Number(player.xpWeek || 0);
+  }
+
+  async function syncLocalTodayXpIfNeeded(board) {
+    const D = window.CrisFalaDuel;
+    if (!D || !D.isConfigured()) return;
+    const localToday = Number(progress.xpHoy || 0);
+    if (localToday <= 0) return;
+    const cfg = D.getConfig();
+    const me = (board?.players || []).find((x) => x.slot === cfg.slot);
+    if (me && Number(me.xpToday || 0) >= localToday) return;
+    const day = todayISO();
+    const seedKey = `seed_day_${day}_${cfg.slot}_${localToday}`;
+    if (progress.lastDuelDaySeed === seedKey) return;
+    progress.lastDuelDaySeed = seedKey;
+    saveProgress();
+    await D.submitXpEvent({
+      eventId: `seed_day_${day}_${cfg.slot}`,
+      source: "sync",
+      lessonId: `sync_${day}`,
+      lessonTitle: "XP de hoy sincronizado",
+      accuracyPct: 100,
+      errorsCount: 0,
+      perfectRun: false,
+      rawXp: localToday,
+      streakDays: progress.rachaDias
+    });
   }
 
   function renderDuelMiniBarHtml() {
@@ -2393,29 +2420,27 @@
       `;
     }
     const board = D.getCachedBoard();
-    const cfg = D.getConfig();
     const players = board?.players || [];
-    const p1 = players.find((x) => x.slot === "p1") || { displayName: "Cristian", xpWeek: 0, xpMonth: 0, xpTotal: 0 };
-    const p2 = players.find((x) => x.slot === "p2") || { displayName: "Jenni", xpWeek: 0, xpMonth: 0, xpTotal: 0 };
-    const mode = cfg.mode || "week";
-    const s1 = getDuelXpByMode(p1, mode);
-    const s2 = getDuelXpByMode(p2, mode);
+    const p1 = players.find((x) => x.slot === "p1") || { displayName: "Cristian", xpToday: 0, xpWeek: 0, xpMonth: 0, xpTotal: 0 };
+    const p2 = players.find((x) => x.slot === "p2") || { displayName: "Jenni", xpToday: 0, xpWeek: 0, xpMonth: 0, xpTotal: 0 };
+    // La barra EN VIVO del mapa muestra siempre el duelo de HOY (XP del día)
+    const s1 = Number(p1.xpToday || 0);
+    const s2 = Number(p2.xpToday || 0);
     const lead1 = s1 > s2;
     const lead2 = s2 > s1;
     const diff = Math.abs(s1 - s2);
-    const modeTxt = mode === "month" ? "Mes" : (mode === "total" ? "Total" : "Semana");
 
     return `
       <button id="btn-duel-mini-open" class="duel-mini-bar" type="button">
         <div style="flex:1;min-width:0">
           <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
             <span class="duel-live-badge"><span class="duel-live-dot"></span>EN VIVO</span>
-            <span style="font-size:10.5px;font-weight:800;color:var(--text-sec)">${modeTxt} · ${diff === 0 ? "Empate" : `+${diff} XP`}</span>
+            <span style="font-size:10.5px;font-weight:800;color:var(--text-sec)">☀️ Hoy · ${diff === 0 ? "Empate" : `+${diff} XP`}</span>
           </div>
           <div style="font-size:13px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
-            ${lead1 ? "👑 " : ""}${escHtml(p1.displayName)} <span style="color:#FDE047">${s1}</span>
+            ${lead1 ? "👑 " : ""}${escHtml(p1.displayName)} <span style="color:#FDE047">${s1} XP</span>
             <span style="color:var(--text-muted);margin:0 5px">vs</span>
-            ${lead2 ? "👑 " : ""}${escHtml(p2.displayName)} <span style="color:#38BDF8">${s2}</span>
+            ${lead2 ? "👑 " : ""}${escHtml(p2.displayName)} <span style="color:#38BDF8">${s2} XP</span>
           </div>
         </div>
         <span style="font-size:18px">⚔️</span>
@@ -2504,12 +2529,12 @@
     const board = D.getCachedBoard();
     const players = board?.players || [];
     const p1 = players.find((x) => x.slot === "p1") || {
-      slot: "p1", displayName: "Cristian", avatar: "🐶", xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
+      slot: "p1", displayName: "Cristian", avatar: "🐶", xpToday: 0, xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
     };
     const p2 = players.find((x) => x.slot === "p2") || {
-      slot: "p2", displayName: "Jenni", avatar: "✨", xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
+      slot: "p2", displayName: "Jenni", avatar: "✨", xpToday: 0, xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
     };
-    const mode = cfg.mode || "week";
+    const mode = cfg.mode === "week" ? "week" : "day";
     const s1 = getDuelXpByMode(p1, mode);
     const s2 = getDuelXpByMode(p2, mode);
     const sum = Math.max(1, s1 + s2);
@@ -2524,22 +2549,30 @@
     const events = board?.recentEvents || [];
     const curMonthLabel = formatMonthLabel(board?.periods?.monthKey || todayISO().slice(0, 7));
 
+    // Carrera del Mes Actual para la vitrina Salón de la Fama
+    const m1 = Number(p1.xpMonth || 0);
+    const m2 = Number(p2.xpMonth || 0);
+    const mSum = Math.max(1, m1 + m2);
+    const mPct1 = m1 === 0 && m2 === 0 ? 50 : Math.round((100 * m1) / mSum);
+    const mPct2 = 100 - mPct1;
+    const mLead = m1 > m2 ? p1.displayName : (m2 > m1 ? p2.displayName : "");
+    const mDiff = Math.abs(m1 - m2);
+
     return `
       <section id="duel-section" class="card duel-card">
         <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
           <div>
             <h3 style="margin:0;font-size:16px">⚔️ Duelo: ${escHtml(p1.displayName)} vs ${escHtml(p2.displayName)}</h3>
             <div style="font-size:11px;color:var(--text-sec);margin-top:2px">
-              ${configured ? `Sala <strong>${escHtml(cfg.roomCode)}</strong> · ${curMonthLabel}${pending ? ` · ⏳ ${pending} pendiente(s)` : ""}` : "Conecta tu Cloudflare Worker gratuito para activar el ranking en vivo"}
+              ${configured ? `Sala <strong>${escHtml(cfg.roomCode)}</strong> · ${mode === "day" ? "Ranking de Hoy" : "Ranking Semanal"}${pending ? ` · ⏳ ${pending} pendiente(s)` : ""}` : "Conecta tu Cloudflare Worker gratuito para activar el ranking en vivo"}
             </div>
           </div>
           ${configured ? `<button id="btn-duel-refresh" class="btn-ghost" style="padding:6px 10px" type="button" title="Actualizar ahora">🔄</button>` : ""}
         </div>
 
-        <div class="duel-mode-tabs">
+        <div class="duel-mode-tabs duel-mode-two">
+          <button class="duel-mode-btn ${mode === "day" ? "active" : ""}" data-duel-mode="day" type="button">☀️ Hoy (En Vivo)</button>
           <button class="duel-mode-btn ${mode === "week" ? "active" : ""}" data-duel-mode="week" type="button">📅 Semanal</button>
-          <button class="duel-mode-btn ${mode === "month" ? "active" : ""}" data-duel-mode="month" type="button">🗓️ Mes</button>
-          <button class="duel-mode-btn ${mode === "total" ? "active" : ""}" data-duel-mode="total" type="button">🏆 Total</button>
         </div>
 
         <div class="duel-vs-grid">
@@ -2548,7 +2581,7 @@
             <div class="duel-avatar">${escHtml(p1.avatar || "🐶")}</div>
             <div class="duel-name">${escHtml(p1.displayName)}${cfg.slot === "p1" ? " (Tú)" : ""}</div>
             <div class="duel-xp-big">${s1} XP</div>
-            <div class="duel-meta-mini">🎯 ${p1.avgAccuracy}% · 💎 ${mode === "month" ? p1.perfectMonth : p1.perfectTotal}<br/>🔥 ${p1.streakDays}d · ${p1.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
+            <div class="duel-meta-mini">🎯 ${p1.avgAccuracy}% · 💎 ${p1.perfectMonth}<br/>🔥 ${p1.streakDays}d · ${p1.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
           </div>
           <div class="duel-vs-badge">VS</div>
           <div class="duel-player-box ${lead2 ? "leader" : ""}">
@@ -2556,7 +2589,7 @@
             <div class="duel-avatar">${escHtml(p2.avatar || "✨")}</div>
             <div class="duel-name">${escHtml(p2.displayName)}${cfg.slot === "p2" ? " (Tú)" : ""}</div>
             <div class="duel-xp-big">${s2} XP</div>
-            <div class="duel-meta-mini">🎯 ${p2.avgAccuracy}% · 💎 ${mode === "month" ? p2.perfectMonth : p2.perfectTotal}<br/>🔥 ${p2.streakDays}d · ${p2.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
+            <div class="duel-meta-mini">🎯 ${p2.avgAccuracy}% · 💎 ${p2.perfectMonth}<br/>🔥 ${p2.streakDays}d · ${p2.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
           </div>
         </div>
 
@@ -2565,7 +2598,9 @@
           <div class="duel-tug-p2" style="width:${pct2}%"></div>
         </div>
         <div class="duel-gap-line">
-          ${diff === 0 ? "🤝 ¡Empate total! El siguiente nivel define el #1" : `👑 ${escHtml(leaderName)} lidera por +${diff} XP`}
+          ${diff === 0
+            ? (mode === "day" ? "🤝 Empate hoy · ¡El próximo nivel toma el #1 del día!" : "🤝 Empate semanal · ¡El próximo nivel define la semana!")
+            : `👑 ${escHtml(leaderName)} va #1 ${mode === "day" ? "hoy" : "esta semana"} (+${diff} XP)`}
         </div>
 
         <!-- Notificaciones iPhone + Invitación -->
@@ -2585,21 +2620,52 @@
           </div>
         `}
 
-        <!-- Salón de Campeones Mensuales -->
-        ${champs.length ? `
-          <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">
-            <strong style="font-size:12.5px;color:#FDE047">🏛️ Salón de Campeones Mensuales</strong>
-            ${champs.slice(0, 6).map((c, idx) => `
-              <div class="champ-history-row">
-                <div>
-                  <strong>🏆 ${escHtml(formatMonthLabel(c.month_key))}</strong>
-                  <div style="font-size:11px;color:var(--text-sec)">👑 ${escHtml(c.winner_name)} (${c.p1_name} ${c.p1_xp} vs ${c.p2_name} ${c.p2_xp})</div>
-                </div>
-                <button class="btn-ghost" style="padding:5px 9px;font-size:11px" data-replay-champ="${idx}" type="button">▶ Ver</button>
-              </div>
-            `).join("")}
+        <!-- SALÓN DE LA FAMA · CAMPEONES DEL MES (MENSUAL) -->
+        <div class="hall-of-fame-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px">
+            <strong style="font-size:13px;color:#FDE047">🏛️ Salón de la Fama · Campeones del Mes</strong>
+            <span class="hof-badge">🗓️ ${escHtml(curMonthLabel)}</span>
           </div>
-        ` : ""}
+
+          <!-- Carrera Mensual en Curso -->
+          <div class="hof-current-race">
+            <div style="display:flex;justify-content:space-between;font-size:12px;font-weight:800">
+              <span>${m1 > m2 ? "👑 " : ""}${escHtml(p1.displayName)}: <span style="color:#FDE047">${m1} XP</span> <span style="font-size:10.5px;color:var(--text-sec)">(💎${p1.perfectMonth})</span></span>
+              <span>${m2 > m1 ? "👑 " : ""}${escHtml(p2.displayName)}: <span style="color:#38BDF8">${m2} XP</span> <span style="font-size:10.5px;color:var(--text-sec)">(💎${p2.perfectMonth})</span></span>
+            </div>
+            <div class="duel-tug-bar" style="height:8px;margin:7px 0 5px">
+              <div class="duel-tug-p1" style="width:${mPct1}%"></div>
+              <div class="duel-tug-p2" style="width:${mPct2}%"></div>
+            </div>
+            <div style="font-size:11px;color:#FEF08A;text-align:center;font-weight:700">
+              ${mDiff === 0
+                ? "✨ Trofeo del mes en juego · ¡Empate mensual!"
+                : `🏆 ${escHtml(mLead)} va camino al título de ${escHtml(curMonthLabel)} (+${mDiff} XP)`}
+            </div>
+          </div>
+
+          <!-- Placas de Campeones Históricos por Mes -->
+          ${champs.length ? `
+            <div class="hof-plaques">
+              ${champs.slice(0, 12).map((c, idx) => `
+                <div class="champ-history-row">
+                  <div style="display:flex;align-items:center;gap:9px;min-width:0">
+                    <span class="hof-medal">🏆</span>
+                    <div style="min-width:0">
+                      <div style="font-weight:900;color:#FEF08A;font-size:12.5px">👑 ${escHtml(c.winner_name)} · ${escHtml(formatMonthLabel(c.month_key))}</div>
+                      <div style="font-size:11px;color:var(--text-sec)">${escHtml(c.p1_name)} ${c.p1_xp} XP (💎${c.p1_perfect || 0}) vs ${escHtml(c.p2_name)} ${c.p2_xp} XP (💎${c.p2_perfect || 0})</div>
+                    </div>
+                  </div>
+                  <button class="btn-ghost" style="padding:5px 9px;font-size:11px;flex-shrink:0" data-replay-champ="${idx}" type="button">▶ Ver</button>
+                </div>
+              `).join("")}
+            </div>
+          ` : `
+            <div class="hof-empty-plaque">
+              ✨ Al cerrar <strong>${escHtml(curMonthLabel)}</strong> se grabará aquí la primera placa oficial de Campeón del Mes con su animación.
+            </div>
+          `}
+        </div>
 
         <!-- Actividad reciente -->
         ${events.length ? `
@@ -2679,7 +2745,7 @@
       try {
         const displayName = selectedSlot === "p2" ? "Jenni" : "Cristian";
         const partnerName = selectedSlot === "p2" ? "Cristian" : "Jenni";
-        await D.joinRoom({
+        const joinRes = await D.joinRoom({
           workerUrl,
           roomCode,
           pin,
@@ -2690,6 +2756,7 @@
         });
         progress.usuario = displayName;
         saveProgress();
+        await syncLocalTodayXpIfNeeded(joinRes.board);
         showToast(`✅ ¡Conectado como ${displayName}!`);
         renderProfileView(container);
       } catch (err) {
@@ -3501,7 +3568,10 @@
     if (window.CrisFalaDuel && window.CrisFalaDuel.isConfigured()) {
       window.CrisFalaDuel.startPolling();
       window.CrisFalaDuel.flushQueue();
-      window.CrisFalaDuel.fetchBoard(true).then((b) => maybeShowMonthlyChampion(b));
+      window.CrisFalaDuel.fetchBoard(true).then(async (b) => {
+        await syncLocalTodayXpIfNeeded(b);
+        maybeShowMonthlyChampion(b);
+      });
     }
   }
 
