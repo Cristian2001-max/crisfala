@@ -536,9 +536,10 @@
     return s.replace(/[¿?¡!.,;:()"'«»\-]+/g, " ").replace(/\s+/g, " ").trim();
   }
 
-  function levenshteinSim(a, b) {
-    if (a === b) return 1;
-    if (!a.length || !b.length) return 0;
+  function levenshteinDist(a, b) {
+    if (a === b) return 0;
+    if (!a.length) return b.length;
+    if (!b.length) return a.length;
     const dp = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
     for (let i = 0; i <= a.length; i++) dp[i][0] = i;
     for (let j = 0; j <= b.length; j++) dp[0][j] = j;
@@ -548,24 +549,65 @@
         dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
       }
     }
-    return 1 - dp[a.length][b.length] / Math.max(a.length, b.length);
+    return dp[a.length][b.length];
+  }
+
+  function levenshteinSim(a, b) {
+    if (a === b) return 1;
+    if (!a.length || !b.length) return 0;
+    return 1 - levenshteinDist(a, b) / Math.max(a.length, b.length);
+  }
+
+  function expandFlexibleVariants(raw) {
+    const out = [raw];
+    const swaps = [
+      [/\bobrigado\b/gi, "obrigada"],
+      [/\bobrigada\b/gi, "obrigado"],
+      [/\bbem[- ]vindo\b/gi, "bem-vinda"],
+      [/\bbem[- ]vinda\b/gi, "bem-vindo"],
+      [/\bpronto\b/gi, "pronta"],
+      [/\bpronta\b/gi, "pronto"],
+      [/\bcansado\b/gi, "cansada"],
+      [/\bcansada\b/gi, "cansado"]
+    ];
+    for (const [re, rep] of swaps) {
+      if (re.test(raw)) out.push(raw.replace(re, rep));
+    }
+    return out;
   }
 
   function evaluateTextAnswer(userText, ex) {
     const expected = String(ex.respuesta_correcta || "");
-    const accepted = [expected, ...(ex.respuestas_aceptadas || [])];
+    const baseAccepted = [expected, ...(ex.respuestas_aceptadas || [])].filter(Boolean);
+    const accepted = [];
+    for (const item of baseAccepted) {
+      for (const v of expandFlexibleVariants(item)) accepted.push(v);
+    }
     const uExact = normPt(userText, true);
     const uPlain = normPt(userText, false);
-    if (!uPlain) return { ok: false, accentWarn: false };
+    if (!uPlain) return { ok: false, accentWarn: false, typoWarn: false };
+
+    // 1. Coincidencia exacta con tildes
     for (const t of accepted) {
-      if (uExact === normPt(t, true)) return { ok: true, accentWarn: false };
+      if (uExact === normPt(t, true)) return { ok: true, accentWarn: false, typoWarn: false };
     }
+    // 2. Coincidencia exacta sin tildes/puntuación
     for (const t of accepted) {
       if (uPlain === normPt(t, false)) {
-        return { ok: true, accentWarn: normPt(expected, true) !== normPt(expected, false) };
+        return { ok: true, accentWarn: normPt(expected, true) !== normPt(expected, false), typoWarn: false };
       }
     }
-    return { ok: false, accentWarn: false };
+    // 3. Tolerancia amigable de escritura (1 letra en palabras >=5, o hasta 2 letras en frases largas >=12)
+    for (const t of accepted) {
+      const tPlain = normPt(t, false);
+      if (!tPlain) continue;
+      const dist = levenshteinDist(uPlain, tPlain);
+      const sim = levenshteinSim(uPlain, tPlain);
+      if ((tPlain.length >= 5 && dist <= 1) || (tPlain.length >= 12 && dist <= 2 && sim >= 0.84)) {
+        return { ok: true, accentWarn: false, typoWarn: true };
+      }
+    }
+    return { ok: false, accentWarn: false, typoWarn: false };
   }
 
   function scorePronunciation(expected, spoken) {
@@ -3292,22 +3334,123 @@
     };
   }
 
-  function mountTextInput(area) {
+  function buildMaskedHint(answer, level) {
+    const words = String(answer || "").trim().split(/\s+/).filter(Boolean);
+    return words
+      .map((w) => {
+        const chars = [...w];
+        if (chars.length <= 1) return w;
+        const keep = level === 1 ? 1 : Math.max(2, Math.ceil(chars.length * 0.55));
+        return chars
+          .map((ch, idx) => (idx < keep || /[¿?¡!.,;:()'«»\-]/.test(ch) ? ch : "•"))
+          .join("");
+      })
+      .join("   ");
+  }
+
+  function mountTextInput(area, ex) {
+    const expected = String(ex?.respuesta_correcta || "").trim();
+    const expWords = expected.split(/\s+/).filter(Boolean);
+    const shuffledWords = [...expWords].sort(() => Math.random() - 0.5);
+    let hintLevel = 0;
+
     const accents = isEn()
       ? ["'", "I'm", "don't", "can't", "it's", "you're", "I'll"]
       : ["ã", "õ", "ç", "á", "é", "ê", "í", "ó", "ô", "ú", "â"];
+
     area.innerHTML = `
+      <div class="write-hint-toolbar">
+        <span id="ex-write-live" class="write-live-pill">✍️ ${expWords.length} ${expWords.length === 1 ? "palabra" : "palabras"} · Sin tildes ni errores leves te cuenta bien</span>
+        <button id="ex-hint-btn" class="btn-ghost write-hint-btn" type="button">💡 Pista (1/3)</button>
+      </div>
+      <div id="ex-hint-box" class="write-hint-box hidden"></div>
       <input id="ex-text" class="pt-input" placeholder="Escribe tu respuesta en ${langShort()}..." autocomplete="off" autocapitalize="sentences" />
-      <div class="accent-bar">${accents.map((c) => `<button class="accent-key" data-ch="${c}">${c}</button>`).join("")}</div>
+      <div class="accent-bar">${accents.map((c) => `<button class="accent-key" data-ch="${c}" type="button">${c}</button>`).join("")}</div>
     `;
+
     const inp = document.getElementById("ex-text");
-    inp.oninput = () => setCheckEnabled(inp.value.trim().length > 0);
+    const liveEl = document.getElementById("ex-write-live");
+    const hintBtn = document.getElementById("ex-hint-btn");
+    const hintBox = document.getElementById("ex-hint-box");
+
+    const updateLiveMatch = () => {
+      const val = inp.value.trim();
+      setCheckEnabled(val.length > 0);
+      if (!val || !expWords.length) {
+        liveEl.textContent = `✍️ ${expWords.length} ${expWords.length === 1 ? "palabra" : "palabras"} · Tolerante a tildes y 1 letra`;
+        liveEl.classList.remove("match-good");
+        return;
+      }
+      const typedWords = normPt(val, false).split(" ").filter(Boolean);
+      const targetPlainWords = expWords.map((w) => normPt(w, false)).filter(Boolean);
+      let hits = 0;
+      targetPlainWords.forEach((tw, idx) => {
+        const uw = typedWords[idx] || "";
+        if (uw && (uw === tw || (tw.length >= 4 && levenshteinDist(uw, tw) <= 1))) hits++;
+      });
+      if (hits > 0) {
+        liveEl.textContent = `✨ ${hits}/${targetPlainWords.length} ${targetPlainWords.length === 1 ? "palabra coincide" : "palabras coinciden"}`;
+        liveEl.classList.add("match-good");
+      } else {
+        liveEl.textContent = `✍️ ${expWords.length} ${expWords.length === 1 ? "palabra" : "palabras"} · Usa 💡 Pista si lo necesitas`;
+        liveEl.classList.remove("match-good");
+      }
+    };
+
+    const renderHint = () => {
+      if (!expected || hintLevel === 0) return;
+      hintBox.classList.remove("hidden");
+      if (hintLevel === 1) {
+        hintBox.innerHTML = `
+          <div class="write-hint-title">💡 Pista 1 · Iniciales (${expWords.length} ${expWords.length === 1 ? "palabra" : "palabras"})</div>
+          <div class="write-hint-mask">${escHtml(buildMaskedHint(expected, 1))}</div>
+        `;
+        hintBtn.textContent = "💡 Más pista (2/3)";
+      } else if (hintLevel === 2) {
+        hintBox.innerHTML = `
+          <div class="write-hint-title">💡 Pista 2 · Letras clave</div>
+          <div class="write-hint-mask">${escHtml(buildMaskedHint(expected, 2))}</div>
+        `;
+        hintBtn.textContent = "🧩 Ver palabras (3/3)";
+        if (ex?.audio_pt) speakPt(ex.audio_pt, true);
+      } else {
+        hintBox.innerHTML = `
+          <div class="write-hint-title">🧩 Pista 3 · Toca las palabras para armar la respuesta</div>
+          <div class="write-hint-chips">
+            ${shuffledWords.map((w, i) => `<button class="write-word-chip" data-hint-word="${i}" type="button">${escHtml(w)}</button>`).join("")}
+          </div>
+        `;
+        hintBtn.textContent = "💡 Pista activa ✓";
+        hintBtn.disabled = true;
+        hintBox.querySelectorAll("[data-hint-word]").forEach((btn) => {
+          btn.onclick = () => {
+            if (lessonSession?.checked) return;
+            playSfx("tap");
+            const word = shuffledWords[Number(btn.dataset.hintWord)];
+            const cur = inp.value.trim();
+            inp.value = cur ? `${cur} ${word}` : word;
+            btn.classList.add("used");
+            inp.focus();
+            updateLiveMatch();
+          };
+        });
+      }
+    };
+
+    hintBtn.onclick = () => {
+      if (lessonSession?.checked || hintLevel >= 3) return;
+      playSfx("tap");
+      hintLevel += 1;
+      renderHint();
+    };
+
+    inp.oninput = updateLiveMatch;
     inp.onkeydown = (e) => { if (e.key === "Enter" && inp.value.trim()) checkCurrentAnswer(); };
     area.querySelectorAll("[data-ch]").forEach((b) => {
       b.onclick = () => {
         inp.value += b.dataset.ch;
         inp.focus();
-        setCheckEnabled(inp.value.trim().length > 0);
+        updateLiveMatch();
       };
     });
   }
@@ -3316,18 +3459,18 @@
     const s = lessonSession;
     if (!s || s.checked) return;
     const ex = s.queue[0];
-    let ok = false, accentWarn = false;
+    let ok = false, accentWarn = false, typoWarn = false;
 
     if (ex.tipo === "opcion_multiple") ok = s.selectedOpt === ex.respuesta_correcta;
-    else if (ex.tipo === "banco_palabras") ({ ok, accentWarn } = evaluateTextAnswer(s.wbChosen.map((x) => x.word).join(" "), ex));
+    else if (ex.tipo === "banco_palabras") ({ ok, accentWarn, typoWarn } = evaluateTextAnswer(s.wbChosen.map((x) => x.word).join(" "), ex));
     else if (ex.tipo === "parejas") ok = s.matchState && s.matchState.matchedL.size === Object.keys(s.matchState.lookup).length;
     else if (ex.tipo === "hablar") ok = Boolean(s.speakRes && s.speakRes.passed);
-    else ({ ok, accentWarn } = evaluateTextAnswer(document.getElementById("ex-text")?.value || "", ex));
+    else ({ ok, accentWarn, typoWarn } = evaluateTextAnswer(document.getElementById("ex-text")?.value || "", ex));
 
-    applyLessonResult(ok, accentWarn, false);
+    applyLessonResult(ok, accentWarn, false, typoWarn);
   }
 
-  function applyLessonResult(ok, accentWarn, skipped) {
+  function applyLessonResult(ok, accentWarn, skipped, typoWarn = false) {
     const s = lessonSession;
     const ex = s.queue[0];
     s.checked = true;
@@ -3379,7 +3522,11 @@
     footer.className = `lesson-footer ${ok ? "fb-ok" : "fb-bad"}`;
     const praise = isEn() ? "Awesome!" : "¡Muito bem!";
     const title = ok
-      ? (accentWarn ? `✅ ${praise} (Ojo con la tilde: ${ex.respuesta_correcta})` : (s.combo >= 3 ? `✅ ${praise} 🔥 Racha x${s.combo}` : `✅ ${praise} Correcto`))
+      ? (typoWarn
+          ? `✅ ${praise} (Pequeño detalle: «${ex.respuesta_correcta}»)`
+          : (accentWarn
+              ? `✅ ${praise} (Ojo con la tilde: ${ex.respuesta_correcta})`
+              : (s.combo >= 3 ? `✅ ${praise} 🔥 Racha x${s.combo}` : `✅ ${praise} Correcto`)))
       : (skipped ? `❌ Saltado · Respuesta: ${ex.respuesta_correcta || ""}` : `❌ Respuesta correcta: ${ex.respuesta_correcta || ""}`);
 
     footer.innerHTML = `
