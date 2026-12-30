@@ -1784,6 +1784,308 @@ textarea:focus-visible {
   100% { transform: translateY(85vh) rotate(520deg); opacity: 0; }
 }
 
+/* ==================== DUEL CRISTIAN VS JENNI & MONTHLY CHAMPION CEREMONY ==================== */
+.duel-mini-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 13px;
+  margin-bottom: 12px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, rgba(26, 33, 52, 0.96) 0%, rgba(36, 24, 48, 0.96) 100%);
+  border: 1px solid rgba(250, 204, 21, 0.42);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  cursor: pointer;
+  width: 100%;
+  text-align: left;
+  transition: transform 0.14s ease, border-color 0.2s ease;
+}
+.duel-mini-bar:active { transform: scale(0.98); }
+
+.duel-live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9.5px;
+  font-weight: 900;
+  color: #4ADE80;
+  background: rgba(34, 197, 94, 0.14);
+  border: 1px solid rgba(34, 197, 94, 0.38);
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
+.duel-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #22C55E;
+  animation: livePulseDot 1.5s ease-in-out infinite;
+}
+@keyframes livePulseDot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(1.4); }
+}
+
+.duel-card {
+  border-color: rgba(250, 204, 21, 0.45);
+  background: linear-gradient(160deg, rgba(28, 34, 54, 0.98) 0%, rgba(25, 20, 38, 0.98) 100%);
+}
+
+.duel-mode-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  padding: 4px;
+  border-radius: 13px;
+  background: rgba(9, 11, 17, 0.72);
+  border: 1px solid var(--border);
+  margin: 10px 0 14px;
+}
+
+.duel-mode-btn {
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-sec);
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 7px 6px;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.duel-mode-btn.active {
+  background: var(--accent-soft);
+  border-color: var(--accent-border);
+  color: #FFFFFF;
+}
+
+.duel-vs-grid {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.duel-player-box {
+  position: relative;
+  background: rgba(15, 20, 32, 0.78);
+  border: 1.5px solid var(--border-strong);
+  border-radius: 16px;
+  padding: 13px 10px 11px;
+  text-align: center;
+  transition: border-color 0.25s ease, transform 0.2s ease;
+}
+
+.duel-player-box.leader {
+  border-color: rgba(250, 204, 21, 0.78);
+  background: linear-gradient(180deg, rgba(250, 204, 21, 0.14) 0%, rgba(15, 20, 32, 0.9) 100%);
+  box-shadow: 0 0 22px rgba(250, 204, 21, 0.18);
+}
+
+.duel-crown {
+  position: absolute;
+  top: -13px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 21px;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.45));
+  animation: crownBob 1.6s ease-in-out infinite;
+}
+
+@keyframes crownBob {
+  0%, 100% { transform: translateX(-50%) translateY(0) rotate(-4deg); }
+  50% { transform: translateX(-50%) translateY(-4px) rotate(4deg); }
+}
+
+.duel-avatar {
+  font-size: 26px;
+  line-height: 1.1;
+}
+
+.duel-name {
+  font-size: 14px;
+  font-weight: 800;
+  margin-top: 4px;
+  color: #FFFFFF;
+}
+
+.duel-xp-big {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--gold-bright);
+  margin: 4px 0 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.duel-meta-mini {
+  font-size: 10.5px;
+  color: var(--text-sec);
+  line-height: 1.35;
+}
+
+.duel-vs-badge {
+  align-self: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-glow), var(--gold));
+  color: #FFFFFF;
+  font-size: 11px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.duel-tug-bar {
+  display: flex;
+  height: 10px;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(9, 11, 17, 0.85);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  margin: 12px 0 8px;
+}
+
+.duel-tug-p1 {
+  background: linear-gradient(90deg, #E63946, #FB7185);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.duel-tug-p2 {
+  background: linear-gradient(90deg, #38BDF8, #6366F1);
+  transition: width 0.5s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.duel-gap-line {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: #FDE68A;
+}
+
+.duel-feed {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.duel-feed-item {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  padding: 6px 9px;
+  border-radius: 10px;
+  background: rgba(15, 20, 32, 0.6);
+  color: var(--text-sec);
+}
+
+.champ-history-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 12px;
+  background: rgba(250, 204, 21, 0.08);
+  border: 1px solid rgba(250, 204, 21, 0.28);
+  margin-top: 7px;
+  font-size: 12px;
+}
+
+.xp-breakdown {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  margin: 0 0 14px;
+}
+
+.xp-chip {
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(26, 31, 46, 0.9);
+  border: 1px solid var(--border-strong);
+  color: var(--text-sec);
+}
+.xp-chip.good { color: #4ADE80; border-color: rgba(34, 197, 94, 0.45); background: rgba(22, 163, 74, 0.14); }
+.xp-chip.gold { color: #FDE047; border-color: rgba(250, 204, 21, 0.5); background: rgba(250, 204, 21, 0.14); }
+.xp-chip.bad { color: #FCA5A5; border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.14); }
+
+/* ==================== MONTHLY CHAMPION CEREMONY MODAL ==================== */
+.champion-modal-box {
+  position: relative;
+  overflow: hidden;
+  text-align: center;
+  border: 2px solid rgba(250, 204, 21, 0.72);
+  background:
+    radial-gradient(circle at 50% 18%, rgba(250, 204, 21, 0.28) 0%, transparent 56%),
+    linear-gradient(180deg, #1F1B2E 0%, #111524 100%);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7), 0 0 42px rgba(250, 204, 21, 0.26);
+}
+
+.champ-trophy-stage {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 6px;
+}
+
+.champ-crown-float {
+  font-size: 36px;
+  animation: crownBob 1.2s ease-in-out infinite;
+  margin-bottom: -10px;
+  z-index: 2;
+}
+
+.champ-trophy-glow {
+  font-size: 54px;
+  filter: drop-shadow(0 0 22px rgba(250, 204, 21, 0.8));
+  animation: trophyPulse 1.6s ease-in-out infinite;
+}
+
+@keyframes trophyPulse {
+  0%, 100% { transform: scale(1) rotate(-3deg); }
+  50% { transform: scale(1.12) rotate(3deg); }
+}
+
+.champ-title {
+  margin: 10px 0 4px;
+  font-size: 24px;
+  font-weight: 900;
+  letter-spacing: -0.4px;
+  background: linear-gradient(90deg, #FEF08A, #F59E0B, #FEF08A);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.champ-month-pill {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: rgba(250, 204, 21, 0.16);
+  border: 1px solid rgba(250, 204, 21, 0.45);
+  color: #FDE047;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

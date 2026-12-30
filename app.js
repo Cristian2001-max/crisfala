@@ -1472,6 +1472,8 @@
         </button>
       </div>
 
+      ${renderDuelMiniBarHtml()}
+
       <section class="card hero-card">
         <div class="hero-top">
           ${renderMascotSVG(82, "idle", "hero-mascot")}
@@ -1570,6 +1572,7 @@
 
     document.getElementById("seg-lang-pt")?.addEventListener("click", () => { if (isEn()) switchLanguage("pt"); });
     document.getElementById("seg-lang-en")?.addEventListener("click", () => { if (!isEn()) switchLanguage("en"); });
+    document.getElementById("btn-duel-mini-open")?.addEventListener("click", () => showTab("perfil"));
     document.getElementById("btn-hero-start")?.addEventListener("click", () => {
       if (nextObj) startLesson(nextObj);
     });
@@ -2067,12 +2070,25 @@
     playSfx(snap.turns > 0 ? "complete" : "tap");
 
     const secs = Math.max(1, Math.floor((Date.now() - snap.startTs) / 1000));
+    if (snap.xp > 0 && window.CrisFalaDuel && window.CrisFalaDuel.isConfigured()) {
+      window.CrisFalaDuel.submitXpEvent({
+        eventId: window.CrisFalaDuel.genEventId(),
+        source: "call",
+        lessonId: `call_${snap.scenario.id}`,
+        lessonTitle: `Llamada · ${snap.scenario.titulo}`,
+        accuracyPct: 100,
+        errorsCount: 0,
+        perfectRun: false,
+        rawXp: snap.xp,
+        streakDays: progress.rachaDias
+      });
+    }
     const ov = document.getElementById("overlay-screen");
     ov.innerHTML = `
       <div style="flex:1;overflow-y:auto;padding:28px 20px;text-align:center">
         ${renderMascotSVG(124, snap.turns > 0 ? "celebrate" : "idle")}
         <h2 style="color:var(--gold);margin:10px 0 4px">📞 Llamada Finalizada</h2>
-        <p style="color:var(--text-sec);font-size:13px;margin:0 0 18px">${escHtml(snap.scenario.titulo)} · @professor-portugues-br</p>
+        <p style="color:var(--text-sec);font-size:13px;margin:0 0 18px">${escHtml(snap.scenario.titulo)} · ${profHandle()}</p>
         <div class="stats-grid">
           <div class="stat-tile"><div class="stat-lbl">DURACIÓN</div><div class="stat-val" style="color:var(--gold)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
           <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${snap.xp} XP</div></div>
@@ -2204,12 +2220,38 @@
           words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
           if (res.passed) {
             wave.className = "wave-box success";
-            st.textContent = `✅ ¡Excelente! ${res.score}% (+10 XP) · «${res.transcript}»`;
-            st.style.color = "var(--success)";
             playSfx("correct");
             setMascotState("studio-mascot", "happy");
             progress.pronunciacionesOk += 1;
-            addXpAndTouchStreak(10);
+            const day = todayISO();
+            if (progress.voiceDay !== day) {
+              progress.voiceDay = day;
+              progress.voicePhrasesDone = [];
+            }
+            const phraseKey = `${activeLang}:${p.pt.toLowerCase()}`;
+            const alreadyDone = (progress.voicePhrasesDone || []).includes(phraseKey);
+            if (!alreadyDone) {
+              progress.voicePhrasesDone = [...(progress.voicePhrasesDone || []), phraseKey];
+              st.textContent = `✅ ¡Excelente! ${res.score}% (+10 XP) · «${res.transcript}»`;
+              addXpAndTouchStreak(10);
+              if (window.CrisFalaDuel && window.CrisFalaDuel.isConfigured()) {
+                window.CrisFalaDuel.submitXpEvent({
+                  eventId: window.CrisFalaDuel.genEventId(),
+                  source: "voice",
+                  lessonId: phraseKey.slice(0, 60),
+                  lessonTitle: `Voz: ${p.pt.slice(0, 40)}`,
+                  accuracyPct: res.score,
+                  errorsCount: 0,
+                  perfectRun: false,
+                  rawXp: 10,
+                  streakDays: progress.rachaDias
+                });
+              }
+            } else {
+              saveProgress();
+              st.textContent = `✅ ¡Excelente! ${res.score}% (Ya practicada hoy · 0 XP extra) · «${res.transcript}»`;
+            }
+            st.style.color = "var(--success)";
           } else {
             wave.className = "wave-box error";
             st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}»`;
@@ -2317,7 +2359,426 @@
     renderList();
   }
 
-  // ==================== TAB 5: PERFIL + GEMINI API KEY PRIVADA ====================
+  // ==================== DUELO EN VIVO: CRISTIAN VS JENNI + CAMPEÓN DEL MES ====================
+  const MONTH_NAMES_ES = [
+    "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
+    "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre"
+  ];
+
+  function formatMonthLabel(monthKey) {
+    const m = String(monthKey || "").match(/^(\d{4})-(\d{2})$/);
+    if (!m) return monthKey || "Mes";
+    const idx = Math.max(0, Math.min(11, Number(m[2]) - 1));
+    return `${MONTH_NAMES_ES[idx]} ${m[1]}`;
+  }
+
+  function getDuelXpByMode(player, mode) {
+    if (!player) return 0;
+    if (mode === "month") return Number(player.xpMonth || 0);
+    if (mode === "total") return Number(player.xpTotal || 0);
+    return Number(player.xpWeek || 0);
+  }
+
+  function renderDuelMiniBarHtml() {
+    const D = window.CrisFalaDuel;
+    if (!D || !D.isConfigured()) {
+      return `
+        <button id="btn-duel-mini-open" class="duel-mini-bar" type="button">
+          <div>
+            <div style="font-size:12.5px;font-weight:900;color:#FDE047">⚔️ Duelo Cristian vs Jenni</div>
+            <div style="font-size:11px;color:var(--text-sec);margin-top:2px">Toca para conectar el ranking en vivo y notificaciones iPhone</div>
+          </div>
+          <span style="font-size:18px">🏆</span>
+        </button>
+      `;
+    }
+    const board = D.getCachedBoard();
+    const cfg = D.getConfig();
+    const players = board?.players || [];
+    const p1 = players.find((x) => x.slot === "p1") || { displayName: "Cristian", xpWeek: 0, xpMonth: 0, xpTotal: 0 };
+    const p2 = players.find((x) => x.slot === "p2") || { displayName: "Jenni", xpWeek: 0, xpMonth: 0, xpTotal: 0 };
+    const mode = cfg.mode || "week";
+    const s1 = getDuelXpByMode(p1, mode);
+    const s2 = getDuelXpByMode(p2, mode);
+    const lead1 = s1 > s2;
+    const lead2 = s2 > s1;
+    const diff = Math.abs(s1 - s2);
+    const modeTxt = mode === "month" ? "Mes" : (mode === "total" ? "Total" : "Semana");
+
+    return `
+      <button id="btn-duel-mini-open" class="duel-mini-bar" type="button">
+        <div style="flex:1;min-width:0">
+          <div style="display:flex;align-items:center;gap:6px;margin-bottom:3px">
+            <span class="duel-live-badge"><span class="duel-live-dot"></span>EN VIVO</span>
+            <span style="font-size:10.5px;font-weight:800;color:var(--text-sec)">${modeTxt} · ${diff === 0 ? "Empate" : `+${diff} XP`}</span>
+          </div>
+          <div style="font-size:13px;font-weight:900;color:#FFFFFF;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">
+            ${lead1 ? "👑 " : ""}${escHtml(p1.displayName)} <span style="color:#FDE047">${s1}</span>
+            <span style="color:var(--text-muted);margin:0 5px">vs</span>
+            ${lead2 ? "👑 " : ""}${escHtml(p2.displayName)} <span style="color:#38BDF8">${s2}</span>
+          </div>
+        </div>
+        <span style="font-size:18px">⚔️</span>
+      </button>
+    `;
+  }
+
+  function openChampionCeremonyModal(champ, { isPreview = false } = {}) {
+    if (!champ) return;
+    const root = document.getElementById("modal-root");
+    if (!root) return;
+
+    playSfx("complete");
+    const confettiColors = ["#FDE047", "#F59E0B", "#22C55E", "#FF5C7A", "#38BDF8", "#FFFFFF"];
+    const confettiHtml = Array.from({ length: 34 }, (_, i) => {
+      const left = ((i * 17) % 94) + 3;
+      const delay = ((i % 9) * 0.12).toFixed(2);
+      const color = confettiColors[i % confettiColors.length];
+      return `<span class="confetti-dot" style="left:${left}%;background:${color};animation-delay:${delay}s"></span>`;
+    }).join("");
+
+    const isTie = champ.winner_slot === "tie";
+    const headline = isTie
+      ? "¡EMPATE ÉPICO DEL MES!"
+      : `¡${String(champ.winner_name || "Campeón").toUpperCase()} ES #1 DEL MES!`;
+
+    root.classList.remove("hidden");
+    root.innerHTML = `
+      <div class="modal-box champion-modal-box">
+        <div class="confetti-layer" aria-hidden="true">${confettiHtml}</div>
+        <div style="position:relative;z-index:2">
+          <span class="champ-month-pill">🏆 CAMPEÓN DE ${escHtml(formatMonthLabel(champ.month_key))}${isPreview ? " · VISTA PREVIA" : ""}</span>
+          <div class="champ-trophy-stage">
+            <div class="champ-crown-float">👑</div>
+            <div class="champ-trophy-glow">🏆</div>
+          </div>
+          <div style="margin:-6px 0 4px">${renderMascotSVG(98, "celebrate", "champ-mascot")}</div>
+          <h2 class="champ-title">${escHtml(headline)}</h2>
+          <p style="margin:0 0 14px;font-size:12.5px;color:var(--text-sec)">
+            ${isTie
+              ? "Ambos terminaron en la cima este mes. ¡Gran constancia!"
+              : "La corona mensual de CrisFala es tuya. ¡Arranca el nuevo mes desde cero!"}
+          </p>
+          <div class="duel-vs-grid" style="margin-bottom:14px">
+            <div class="duel-player-box ${champ.winner_slot === "p1" ? "leader" : ""}">
+              ${champ.winner_slot === "p1" ? `<div class="duel-crown">👑</div>` : ""}
+              <div class="duel-name">${escHtml(champ.p1_name || "Cristian")}</div>
+              <div class="duel-xp-big">${Number(champ.p1_xp || 0)} XP</div>
+              <div class="duel-meta-mini">💎 ${Number(champ.p1_perfect || 0)} perfectas</div>
+            </div>
+            <div class="duel-vs-badge">VS</div>
+            <div class="duel-player-box ${champ.winner_slot === "p2" ? "leader" : ""}">
+              ${champ.winner_slot === "p2" ? `<div class="duel-crown">👑</div>` : ""}
+              <div class="duel-name">${escHtml(champ.p2_name || "Jenni")}</div>
+              <div class="duel-xp-big">${Number(champ.p2_xp || 0)} XP</div>
+              <div class="duel-meta-mini">💎 ${Number(champ.p2_perfect || 0)} perfectas</div>
+            </div>
+          </div>
+          <button id="btn-champ-close" class="btn-3d full" type="button">🔥 ¡A POR EL NUEVO MES!</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("btn-champ-close").onclick = () => {
+      if (!isPreview && window.CrisFalaDuel && champ.month_key) {
+        window.CrisFalaDuel.markChampionSeen(champ.month_key);
+      }
+      root.classList.add("hidden");
+    };
+  }
+
+  function maybeShowMonthlyChampion(board) {
+    if (!window.CrisFalaDuel || !board) return;
+    if (!document.getElementById("overlay-screen")?.classList.contains("hidden")) return;
+    const unseen = window.CrisFalaDuel.hasUnseenChampion(board);
+    if (unseen) {
+      openChampionCeremonyModal(unseen, { isPreview: false });
+    }
+  }
+
+  function renderDuelProfileHtml() {
+    const D = window.CrisFalaDuel;
+    if (!D) return "";
+    const cfg = D.getConfig();
+    const configured = D.isConfigured();
+    const board = D.getCachedBoard();
+    const players = board?.players || [];
+    const p1 = players.find((x) => x.slot === "p1") || {
+      slot: "p1", displayName: "Cristian", avatar: "🐶", xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
+    };
+    const p2 = players.find((x) => x.slot === "p2") || {
+      slot: "p2", displayName: "Jenni", avatar: "✨", xpWeek: 0, xpMonth: 0, xpTotal: 0, avgAccuracy: 100, perfectMonth: 0, perfectTotal: 0, streakDays: 0, pushDevices: 0
+    };
+    const mode = cfg.mode || "week";
+    const s1 = getDuelXpByMode(p1, mode);
+    const s2 = getDuelXpByMode(p2, mode);
+    const sum = Math.max(1, s1 + s2);
+    const pct1 = s1 === 0 && s2 === 0 ? 50 : Math.round((100 * s1) / sum);
+    const pct2 = 100 - pct1;
+    const lead1 = s1 > s2;
+    const lead2 = s2 > s1;
+    const diff = Math.abs(s1 - s2);
+    const leaderName = lead1 ? p1.displayName : (lead2 ? p2.displayName : "");
+    const pending = D.getPendingCount();
+    const champs = board?.champions || [];
+    const events = board?.recentEvents || [];
+    const curMonthLabel = formatMonthLabel(board?.periods?.monthKey || todayISO().slice(0, 7));
+
+    return `
+      <section id="duel-section" class="card duel-card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px">
+          <div>
+            <h3 style="margin:0;font-size:16px">⚔️ Duelo: ${escHtml(p1.displayName)} vs ${escHtml(p2.displayName)}</h3>
+            <div style="font-size:11px;color:var(--text-sec);margin-top:2px">
+              ${configured ? `Sala <strong>${escHtml(cfg.roomCode)}</strong> · ${curMonthLabel}${pending ? ` · ⏳ ${pending} pendiente(s)` : ""}` : "Conecta tu Cloudflare Worker gratuito para activar el ranking en vivo"}
+            </div>
+          </div>
+          ${configured ? `<button id="btn-duel-refresh" class="btn-ghost" style="padding:6px 10px" type="button" title="Actualizar ahora">🔄</button>` : ""}
+        </div>
+
+        <div class="duel-mode-tabs">
+          <button class="duel-mode-btn ${mode === "week" ? "active" : ""}" data-duel-mode="week" type="button">📅 Semanal</button>
+          <button class="duel-mode-btn ${mode === "month" ? "active" : ""}" data-duel-mode="month" type="button">🗓️ Mes</button>
+          <button class="duel-mode-btn ${mode === "total" ? "active" : ""}" data-duel-mode="total" type="button">🏆 Total</button>
+        </div>
+
+        <div class="duel-vs-grid">
+          <div class="duel-player-box ${lead1 ? "leader" : ""}">
+            ${lead1 ? `<div class="duel-crown">👑</div>` : ""}
+            <div class="duel-avatar">${escHtml(p1.avatar || "🐶")}</div>
+            <div class="duel-name">${escHtml(p1.displayName)}${cfg.slot === "p1" ? " (Tú)" : ""}</div>
+            <div class="duel-xp-big">${s1} XP</div>
+            <div class="duel-meta-mini">🎯 ${p1.avgAccuracy}% · 💎 ${mode === "month" ? p1.perfectMonth : p1.perfectTotal}<br/>🔥 ${p1.streakDays}d · ${p1.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
+          </div>
+          <div class="duel-vs-badge">VS</div>
+          <div class="duel-player-box ${lead2 ? "leader" : ""}">
+            ${lead2 ? `<div class="duel-crown">👑</div>` : ""}
+            <div class="duel-avatar">${escHtml(p2.avatar || "✨")}</div>
+            <div class="duel-name">${escHtml(p2.displayName)}${cfg.slot === "p2" ? " (Tú)" : ""}</div>
+            <div class="duel-xp-big">${s2} XP</div>
+            <div class="duel-meta-mini">🎯 ${p2.avgAccuracy}% · 💎 ${mode === "month" ? p2.perfectMonth : p2.perfectTotal}<br/>🔥 ${p2.streakDays}d · ${p2.pushDevices > 0 ? "🔔 ON" : "🔕 OFF"}</div>
+          </div>
+        </div>
+
+        <div class="duel-tug-bar" aria-hidden="true">
+          <div class="duel-tug-p1" style="width:${pct1}%"></div>
+          <div class="duel-tug-p2" style="width:${pct2}%"></div>
+        </div>
+        <div class="duel-gap-line">
+          ${diff === 0 ? "🤝 ¡Empate total! El siguiente nivel define el #1" : `👑 ${escHtml(leaderName)} lidera por +${diff} XP`}
+        </div>
+
+        <!-- Notificaciones iPhone + Invitación -->
+        ${configured ? `
+          <div style="display:grid;grid-template-columns:1fr auto;gap:8px;margin-top:12px">
+            <button id="btn-duel-push" class="btn-3d green" type="button">🔔 Activar notificaciones iPhone</button>
+            <button id="btn-duel-push-test" class="btn-ghost" type="button" title="Enviar notificación de prueba">🧪 Probar</button>
+          </div>
+          <div id="duel-push-status" style="font-size:11.5px;color:var(--text-sec);margin-top:6px"></div>
+          <div style="display:flex;gap:8px;margin-top:8px">
+            <button id="btn-duel-invite" class="btn-ghost" style="flex:1" type="button">📲 Copiar enlace para ${cfg.slot === "p1" ? escHtml(p2.displayName) : escHtml(p1.displayName)}</button>
+            <button id="btn-champ-preview" class="btn-ghost" type="button" title="Ver animación de campeón del mes">🏆 Demo Campeón</button>
+          </div>
+        ` : `
+          <div style="display:flex;justify-content:flex-end;margin-top:10px">
+            <button id="btn-champ-preview" class="btn-ghost" type="button">🏆 Vista previa animación Campeón del Mes</button>
+          </div>
+        `}
+
+        <!-- Salón de Campeones Mensuales -->
+        ${champs.length ? `
+          <div style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">
+            <strong style="font-size:12.5px;color:#FDE047">🏛️ Salón de Campeones Mensuales</strong>
+            ${champs.slice(0, 6).map((c, idx) => `
+              <div class="champ-history-row">
+                <div>
+                  <strong>🏆 ${escHtml(formatMonthLabel(c.month_key))}</strong>
+                  <div style="font-size:11px;color:var(--text-sec)">👑 ${escHtml(c.winner_name)} (${c.p1_name} ${c.p1_xp} vs ${c.p2_name} ${c.p2_xp})</div>
+                </div>
+                <button class="btn-ghost" style="padding:5px 9px;font-size:11px" data-replay-champ="${idx}" type="button">▶ Ver</button>
+              </div>
+            `).join("")}
+          </div>
+        ` : ""}
+
+        <!-- Actividad reciente -->
+        ${events.length ? `
+          <div class="duel-feed">
+            <strong style="font-size:12px;color:var(--text-sec)">⚡ Últimas jugadas del duelo</strong>
+            ${events.slice(0, 6).map((ev) => {
+              const who = ev.slot === "p2" ? p2.displayName : p1.displayName;
+              const perfTag = ev.perfect_run ? " 💎" : "";
+              return `
+                <div class="duel-feed-item">
+                  <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><strong>${escHtml(who)}</strong> · ${escHtml(ev.lesson_title || ev.source)}${perfTag}</span>
+                  <span style="font-weight:900;color:${ev.xp_awarded > 0 ? "#4ADE80" : "var(--text-muted)"};white-space:nowrap">+${ev.xp_awarded} XP</span>
+                </div>
+              `;
+            }).join("")}
+          </div>
+        ` : ""}
+
+        <!-- Configuración de Sala (colapsable si ya está conectada) -->
+        <details ${configured ? "" : "open"} style="margin-top:14px;padding-top:10px;border-top:1px solid var(--border)">
+          <summary style="font-size:12.5px;font-weight:800;cursor:pointer;color:var(--text-sec)">⚙️ Configurar sala Cloudflare Worker</summary>
+          <div style="display:flex;flex-direction:column;gap:8px;margin-top:10px">
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <button id="duel-pick-p1" class="lang-seg-btn ${cfg.slot === "p1" ? "active-pt" : ""}" style="justify-content:center" type="button">🐶 Soy Cristian</button>
+              <button id="duel-pick-p2" class="lang-seg-btn ${cfg.slot === "p2" ? "active-en" : ""}" style="justify-content:center" type="button">✨ Soy Jenni</button>
+            </div>
+            <input id="duel-worker-url" class="pt-input" style="padding:10px;font-size:13px" placeholder="URL Worker: https://crisfala-duel.tu-usuario.workers.dev" value="${escHtml(cfg.workerUrl)}" autocomplete="off" />
+            <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+              <input id="duel-room-code" class="pt-input" style="padding:10px;font-size:13px" placeholder="Código sala (ej. CRISJENNI)" value="${escHtml(cfg.roomCode)}" autocomplete="off" />
+              <input id="duel-room-pin" type="password" class="pt-input" style="padding:10px;font-size:13px" placeholder="PIN (4+ dígitos)" value="${escHtml(cfg.pin)}" autocomplete="off" />
+            </div>
+            <button id="btn-duel-connect" class="btn-3d full" type="button">🚀 Conectar / Crear Sala</button>
+            <div id="duel-connect-status" style="font-size:11.5px;color:var(--text-sec)"></div>
+          </div>
+        </details>
+      </section>
+    `;
+  }
+
+  function bindDuelProfileEvents(container) {
+    const D = window.CrisFalaDuel;
+    if (!D) return;
+    let selectedSlot = D.getConfig().slot || "p1";
+
+    container.querySelectorAll("[data-duel-mode]").forEach((btn) => {
+      btn.onclick = () => {
+        D.saveConfig({ mode: btn.dataset.duelMode });
+        renderProfileView(container);
+      };
+    });
+
+    const p1Btn = document.getElementById("duel-pick-p1");
+    const p2Btn = document.getElementById("duel-pick-p2");
+    if (p1Btn && p2Btn) {
+      p1Btn.onclick = () => {
+        selectedSlot = "p1";
+        p1Btn.classList.add("active-pt");
+        p2Btn.classList.remove("active-en");
+      };
+      p2Btn.onclick = () => {
+        selectedSlot = "p2";
+        p2Btn.classList.add("active-en");
+        p1Btn.classList.remove("active-pt");
+      };
+    }
+
+    document.getElementById("btn-duel-connect")?.addEventListener("click", async () => {
+      const workerUrl = document.getElementById("duel-worker-url")?.value.trim() || "";
+      const roomCode = document.getElementById("duel-room-code")?.value.trim() || "";
+      const pin = document.getElementById("duel-room-pin")?.value.trim() || "";
+      const st = document.getElementById("duel-connect-status");
+      if (!workerUrl || !roomCode || pin.length < 4) {
+        if (st) { st.textContent = "⚠️ Completa URL del Worker, código de sala y PIN (mín. 4 dígitos)."; st.style.color = "var(--gold-bright)"; }
+        return;
+      }
+      if (st) { st.textContent = "⏳ Conectando con Cloudflare Worker..."; st.style.color = "var(--cyan)"; }
+      try {
+        const displayName = selectedSlot === "p2" ? "Jenni" : "Cristian";
+        const partnerName = selectedSlot === "p2" ? "Cristian" : "Jenni";
+        await D.joinRoom({
+          workerUrl,
+          roomCode,
+          pin,
+          slot: selectedSlot,
+          displayName,
+          partnerName,
+          avatar: selectedSlot === "p2" ? "✨" : "🐶"
+        });
+        progress.usuario = displayName;
+        saveProgress();
+        showToast(`✅ ¡Conectado como ${displayName}!`);
+        renderProfileView(container);
+      } catch (err) {
+        if (st) { st.textContent = `❌ ${err.message}`; st.style.color = "var(--error)"; }
+      }
+    });
+
+    document.getElementById("btn-duel-refresh")?.addEventListener("click", async () => {
+      showToast("🔄 Actualizando marcador...");
+      try {
+        const b = await D.fetchBoard(false);
+        renderProfileView(container);
+        maybeShowMonthlyChampion(b);
+      } catch (err) {
+        showToast(`⚠️ ${err.message}`);
+      }
+    });
+
+    document.getElementById("btn-duel-push")?.addEventListener("click", async () => {
+      const st = document.getElementById("duel-push-status");
+      if (st) { st.textContent = "⏳ Activando notificaciones en este iPhone..."; st.style.color = "var(--cyan)"; }
+      try {
+        await D.subscribeWebPush();
+        if (st) { st.textContent = "✅ ¡Notificaciones activas! Te avisaremos al instante si te quitan el #1."; st.style.color = "var(--success)"; }
+        showToast("🔔 Notificaciones activadas");
+      } catch (err) {
+        if (st) { st.textContent = `⚠️ ${err.message}`; st.style.color = "var(--gold-bright)"; }
+      }
+    });
+
+    document.getElementById("btn-duel-push-test")?.addEventListener("click", async () => {
+      const st = document.getElementById("duel-push-status");
+      if (st) { st.textContent = "⏳ Enviando notificación de prueba..."; st.style.color = "var(--cyan)"; }
+      try {
+        const res = await D.sendTestPush();
+        if (res.ok) {
+          if (st) { st.textContent = "✅ Notificación enviada a tu iPhone. ¡Revísala arriba!"; st.style.color = "var(--success)"; }
+        } else {
+          if (st) { st.textContent = `⚠️ ${res.error || "Primero pulsa Activar notificaciones."}`; st.style.color = "var(--gold-bright)"; }
+        }
+      } catch (err) {
+        if (st) { st.textContent = `⚠️ ${err.message}`; st.style.color = "var(--error)"; }
+      }
+    });
+
+    document.getElementById("btn-duel-invite")?.addEventListener("click", async () => {
+      const link = D.buildInviteUrl();
+      try {
+        await navigator.clipboard.writeText(link);
+        showToast("📲 Enlace copiado · Compártelo por WhatsApp");
+      } catch (_) {
+        window.prompt("Copia este enlace y envíaselo a Jenni:", link);
+      }
+    });
+
+    document.getElementById("btn-champ-preview")?.addEventListener("click", () => {
+      const board = D.getCachedBoard();
+      const players = board?.players || [];
+      const p1 = players.find((x) => x.slot === "p1") || { displayName: "Cristian", xpMonth: 620, perfectMonth: 5 };
+      const p2 = players.find((x) => x.slot === "p2") || { displayName: "Jenni", xpMonth: 590, perfectMonth: 4 };
+      const s1 = Number(p1.xpMonth || 0) || 620;
+      const s2 = Number(p2.xpMonth || 0) || 590;
+      const winnerSlot = s1 >= s2 ? "p1" : "p2";
+      openChampionCeremonyModal(
+        {
+          month_key: board?.periods?.monthKey || todayISO().slice(0, 7),
+          winner_slot: winnerSlot,
+          winner_name: winnerSlot === "p1" ? p1.displayName : p2.displayName,
+          p1_name: p1.displayName,
+          p2_name: p2.displayName,
+          p1_xp: s1,
+          p2_xp: s2,
+          p1_perfect: Number(p1.perfectMonth || 0) || 5,
+          p2_perfect: Number(p2.perfectMonth || 0) || 4
+        },
+        { isPreview: true }
+      );
+    });
+
+    const cachedChamps = D.getCachedBoard()?.champions || [];
+    container.querySelectorAll("[data-replay-champ]").forEach((btn) => {
+      btn.onclick = () => {
+        const c = cachedChamps[Number(btn.dataset.replayChamp)];
+        if (c) openChampionCeremonyModal(c, { isPreview: false });
+      };
+    });
+  }
+
+  // ==================== TAB 5: PERFIL + DUELO + GEMINI API KEY PRIVADA ====================
   function renderProfileView(container) {
     const lg = currentLeague();
     const lgIdx = LEAGUES.indexOf(lg);
@@ -2330,6 +2791,8 @@
     const masked = savedKey ? `${savedKey.slice(0, 6)}••••••••${savedKey.slice(-4)}` : "No configurada aún";
 
     container.innerHTML = `
+      ${renderDuelProfileHtml()}
+
       <div class="stats-grid">
         <div class="stat-tile"><div class="stat-lbl">🔥 RACHA</div><div class="stat-val" style="color:#FB923C">${progress.rachaDias} días</div></div>
         <div class="stat-tile"><div class="stat-lbl">⚡ XP TOTAL</div><div class="stat-val" style="color:var(--cyan)">${progress.xp}</div></div>
@@ -2388,6 +2851,8 @@
         </div>
       </section>
     `;
+
+    bindDuelProfileEvents(container);
 
     document.getElementById("btn-toggle-key-vis").onclick = () => {
       const inp = document.getElementById("api-key-input");
@@ -2462,12 +2927,19 @@
     lessonSession = {
       lesson,
       practiceMode,
+      sessionEventId: window.CrisFalaDuel ? window.CrisFalaDuel.genEventId() : `ev_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
       queue: [...lesson.ejercicios],
       initialTotal: lesson.ejercicios.length,
       completed: 0,
       correctFirst: 0,
+      errorsCount: 0,
+      skippedSpeaking: 0,
       combo: 0,
       maxCombo: 0,
+      baseXp: 0,
+      comboXp: 0,
+      retryXp: 0,
+      penaltyXp: 0,
       xpEarned: 0,
       requeued: new Set(),
       startTs: Date.now(),
@@ -2576,7 +3048,8 @@
       if (ex.tipo === "hablar") {
         stopRecognition();
         s.completed++;
-        s.correctFirst++;
+        s.skippedSpeaking += 1;
+        s.combo = 0;
         s.queue.shift();
         renderCurrentExercise();
       } else {
@@ -2800,16 +3273,28 @@
         if (progress.erroresFrecuentes[ex.id] <= 0) delete progress.erroresFrecuentes[ex.id];
       }
       s.completed += 1;
-      if (!s.requeued.has(ex.id)) s.correctFirst += 1;
-      s.combo += 1;
-      s.maxCombo = Math.max(s.maxCombo, s.combo);
-      s.xpEarned += 10 + (s.combo >= 3 ? 5 : 0);
+      const isFirstTry = !s.requeued.has(ex.id);
+      if (isFirstTry) {
+        s.correctFirst += 1;
+        s.combo += 1;
+        s.maxCombo = Math.max(s.maxCombo, s.combo);
+        const comboBonus = s.combo >= 4 ? 8 : (s.combo === 3 ? 5 : (s.combo === 2 ? 2 : 0));
+        s.baseXp += 10;
+        s.comboXp += comboBonus;
+        s.xpEarned += 10 + comboBonus;
+      } else {
+        // Reintento tras error: recompensa reducida (+3 XP) sin racha limpia
+        s.retryXp += 3;
+        s.xpEarned += 3;
+      }
       playSfx("correct");
       setMascotState("ex-mascot", "happy");
       if (ex.audio_pt && ex.tipo !== "parejas" && ex.tipo !== "hablar") setTimeout(() => speakPt(ex.audio_pt, false), 220);
     } else {
       progress.erroresFrecuentes[ex.id] = (progress.erroresFrecuentes[ex.id] || 0) + 1;
       s.combo = 0;
+      s.errorsCount += 1;
+      s.penaltyXp += 3;
       playSfx("wrong");
       setMascotState("ex-mascot", "sad");
       if (!s.practiceMode) {
@@ -2850,7 +3335,12 @@
   function renderVictoryScreen() {
     const s = lessonSession;
     const acc = Math.round((100 * s.correctFirst) / Math.max(1, s.initialTotal));
-    const totalXp = s.xpEarned + (s.lesson.xp_recompensa || 25) + (acc === 100 ? 15 : 0);
+    const perfectRun = s.errorsCount === 0 && s.skippedSpeaking === 0 && acc === 100;
+    const mult = perfectRun ? 1.25 : (acc >= 80 ? 1.0 : 0.7);
+    const perfectBonus = perfectRun ? 25 : 0;
+    const completionReward = s.lesson.xp_recompensa || 20;
+    const netExerciseXp = Math.max(0, s.baseXp + s.comboXp + s.retryXp - s.penaltyXp);
+    const totalXp = Math.max(5, Math.round((netExerciseXp + completionReward + perfectBonus) * mult));
     const secs = Math.max(1, Math.floor((Date.now() - s.startTs) / 1000));
 
     if (s.lesson.id !== "__review__") {
@@ -2874,23 +3364,65 @@
       return `<span class="confetti-dot" style="left:${left}%;background:${color};animation-delay:${delay}s"></span>`;
     }).join("");
 
+    const duelConfigured = Boolean(window.CrisFalaDuel && window.CrisFalaDuel.isConfigured());
+
     const ov = document.getElementById("overlay-screen");
     ov.innerHTML = `
       <div class="victory-stage">
         <div class="confetti-layer" aria-hidden="true">${confettiHtml}</div>
-        ${renderMascotSVG(144, "celebrate")}
-        <h2 style="color:var(--gold-bright);font-size:26px;letter-spacing:-0.4px;margin:14px 0 4px">${isEn() ? "🎉 AWESOME!" : "🎉 ¡PARABÉNS!"}</h2>
-        <p style="color:var(--text-sec);font-size:14px;margin:0 0 20px">${escHtml(s.lesson.titulo)} completada${s.practiceMode ? " · ❤️ +2 Corazones" : ""}</p>
+        ${renderMascotSVG(138, "celebrate")}
+        <h2 style="color:var(--gold-bright);font-size:25px;letter-spacing:-0.4px;margin:12px 0 4px">${perfectRun ? "💎 ¡LECCIÓN PERFECTA!" : (isEn() ? "🎉 AWESOME!" : "🎉 ¡PARABÉNS!")}</h2>
+        <p style="color:var(--text-sec);font-size:13.5px;margin:0 0 12px">${escHtml(s.lesson.titulo)} completada${s.practiceMode ? " · ❤️ +2 Corazones" : ""}</p>
+        <div class="xp-breakdown">
+          <span class="xp-chip">Base +${s.baseXp + completionReward}</span>
+          ${s.comboXp > 0 ? `<span class="xp-chip good">🔥 Racha limpia +${s.comboXp}</span>` : ""}
+          ${perfectRun ? `<span class="xp-chip gold">💎 Perfecta +25 (×1.25)</span>` : `<span class="xp-chip">Precisión ×${mult}</span>`}
+          ${s.penaltyXp > 0 ? `<span class="xp-chip bad">Errores -${s.penaltyXp}</span>` : ""}
+          ${s.retryXp > 0 ? `<span class="xp-chip">Reintentos +${s.retryXp}</span>` : ""}
+        </div>
+        ${duelConfigured ? `<div id="vic-duel-banner" style="width:100%;margin-bottom:12px;padding:8px 12px;border-radius:12px;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.35);font-size:12px;font-weight:700;color:#BAE6FD">⏳ Enviando puntaje al duelo en vivo...</div>` : ""}
         <div class="stats-grid" style="width:100%">
-          <div class="stat-tile"><div class="stat-lbl">XP GANADO</div><div class="stat-val" style="color:var(--cyan)">+${totalXp}</div></div>
+          <div class="stat-tile"><div class="stat-lbl">XP NETO</div><div class="stat-val" style="color:var(--cyan)">+${totalXp}</div></div>
           <div class="stat-tile"><div class="stat-lbl">PRECISIÓN</div><div class="stat-val" style="color:var(--success)">${acc}%</div></div>
           <div class="stat-tile"><div class="stat-lbl">TIEMPO</div><div class="stat-val" style="color:var(--gold-bright)">${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}</div></div>
           <div class="stat-tile"><div class="stat-lbl">RACHA</div><div class="stat-val" style="color:#FB923C">🔥 ${progress.rachaDias}</div></div>
         </div>
-        <button id="vic-done" class="btn-3d full" style="margin-top:10px" type="button">VOLVER AL MAPA →</button>
+        <button id="vic-done" class="btn-3d full" style="margin-top:8px" type="button">VOLVER AL MAPA →</button>
       </div>
     `;
     document.getElementById("vic-done").onclick = closeLesson;
+
+    if (duelConfigured) {
+      window.CrisFalaDuel.submitXpEvent({
+        eventId: s.sessionEventId,
+        source: s.lesson.id === "__review__" ? "review" : "lesson",
+        lessonId: s.lesson.id,
+        lessonTitle: s.lesson.titulo,
+        accuracyPct: acc,
+        errorsCount: s.errorsCount,
+        perfectRun,
+        rawXp: totalXp,
+        streakDays: progress.rachaDias
+      }).then((res) => {
+        const b = document.getElementById("vic-duel-banner");
+        if (!b) return;
+        if (res.offline) {
+          b.textContent = "📡 Sin conexión: puntaje guardado y se sincronizará automáticamente.";
+        } else if (res.overtaken) {
+          b.style.background = "rgba(250, 204, 21, 0.18)";
+          b.style.borderColor = "rgba(250, 204, 21, 0.65)";
+          b.style.color = "#FEF08A";
+          b.textContent = `👑 ¡TOMASTE EL #1 (${res.overtakenScope})!${res.pushSent ? " 🔔 Alerta enviada al otro iPhone." : ""}`;
+        } else if (res.antiFarmNote) {
+          b.textContent = `⚔️ Duelo: +${res.xpAwarded} XP · ${res.antiFarmNote}`;
+        } else {
+          b.style.background = "rgba(34, 197, 94, 0.14)";
+          b.style.borderColor = "rgba(34, 197, 94, 0.45)";
+          b.style.color = "#86EFAC";
+          b.textContent = `⚔️ +${res.xpAwarded} XP sumados al duelo Cristian vs Jenni`;
+        }
+      });
+    }
   }
 
   // ==================== BOOT ====================
@@ -2917,6 +3449,32 @@
       navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
 
+    const urlDuel = window.CrisFalaDuel ? window.CrisFalaDuel.consumeUrlInviteParams() : { openDuelTab: false, hadInvite: false };
+    if (window.CrisFalaDuel) {
+      const duelCfg = window.CrisFalaDuel.getConfig();
+      if (duelCfg.displayName && (urlDuel.hadInvite || window.CrisFalaDuel.isConfigured())) {
+        progress.usuario = duelCfg.displayName;
+        saveProgress();
+      }
+      window.CrisFalaDuel.subscribe((type, data) => {
+        if (type === "board" && document.getElementById("overlay-screen")?.classList.contains("hidden")) {
+          if (activeTab === "mapa") {
+            const oldBar = document.getElementById("btn-duel-mini-open");
+            if (oldBar) {
+              const tmp = document.createElement("div");
+              tmp.innerHTML = renderDuelMiniBarHtml().trim();
+              const fresh = tmp.firstElementChild;
+              if (fresh) {
+                oldBar.replaceWith(fresh);
+                fresh.addEventListener("click", () => showTab("perfil"));
+              }
+            }
+          }
+          maybeShowMonthlyChampion(data);
+        }
+      });
+    }
+
     try {
       const [ptResp, enResp, sResp] = await Promise.all([
         fetch("./data/lecciones.json"),
@@ -2936,7 +3494,15 @@
 
     updateLangButtonHud();
     updateHud();
-    showTab("mapa");
+    showTab(urlDuel.openDuelTab ? "perfil" : "mapa");
+    if (urlDuel.hadInvite) {
+      showToast("💌 Invitación recibida · Escribe el PIN y pulsa Conectar");
+    }
+    if (window.CrisFalaDuel && window.CrisFalaDuel.isConfigured()) {
+      window.CrisFalaDuel.startPolling();
+      window.CrisFalaDuel.flushQueue();
+      window.CrisFalaDuel.fetchBoard(true).then((b) => maybeShowMonthlyChampion(b));
+    }
   }
 
   init();
