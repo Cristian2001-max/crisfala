@@ -141,8 +141,10 @@
   let studioState = { unitIdx: 0, phraseIdx: 0 };
   let lessonSession = null;
   let callSession = null;
-  let activeRecognition = null;
+  let activeMicSession = null;
   let audioCtx = null;
+  let pendingAutoSpeakTimer = null;
+  let preferMediaRecorderStt = false;
 
   function isEn() { return activeLang === "en"; }
   function langCode() { return isEn() ? "en-US" : "pt-BR"; }
@@ -333,13 +335,23 @@
   // ==================== AUDIO & SFX (iOS COMPATIBLE) ====================
   let sfxSuspendTimer = null;
 
+  function releaseAudioCtx() {
+    clearTimeout(sfxSuspendTimer);
+    sfxSuspendTimer = null;
+    if (audioCtx) {
+      const ctx = audioCtx;
+      audioCtx = null;
+      try { ctx.close().catch(() => {}); } catch (_) {}
+    }
+  }
+
   function playSfx(kind) {
-    if (!progress.sfxEnabled) return;
+    if (!progress.sfxEnabled || activeMicSession) return;
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return;
-      if (!audioCtx) audioCtx = new Ctx();
-      if (audioCtx.state === "suspended") audioCtx.resume();
+      if (!audioCtx || audioCtx.state === "closed") audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
       const now = audioCtx.currentTime;
       const seq = {
         tap: [[520, 0.04]],
@@ -363,13 +375,11 @@
         osc.stop(now + offset + dur);
         offset += dur * 0.9;
       }
-      // Suspender AudioContext tras terminar el sonido para no bloquear el micrófono de iOS Safari en el siguiente intento
+      // Cerrar completamente AudioContext tras el tono para liberar AVAudioSession en iPhone Safari
       clearTimeout(sfxSuspendTimer);
       sfxSuspendTimer = setTimeout(() => {
-        if (audioCtx && audioCtx.state === "running") {
-          audioCtx.suspend().catch(() => {});
-        }
-      }, Math.max(320, Math.round((offset + 0.15) * 1000)));
+        releaseAudioCtx();
+      }, Math.max(260, Math.round((offset + 0.12) * 1000)));
     } catch (_) {}
   }
 
@@ -404,7 +414,13 @@
     } catch (_) {}
   }
 
+  function cancelAutoSpeak() {
+    clearTimeout(pendingAutoSpeakTimer);
+    pendingAutoSpeakTimer = null;
+  }
+
   function speakPt(text, slow = false, onStateChange = null) {
+    cancelAutoSpeak();
     const clean = (text || "").trim();
     if (!clean || !("speechSynthesis" in window)) return;
     try {
@@ -421,54 +437,245 @@
     } catch (_) {}
   }
 
-  // ==================== MICROPHONE (OPTIMIZADO PARA iPHONE SAFARI / PWA) ====================
-  let pendingMicRetryTimer = null;
-
+  // ==================== MICROPHONE (BLINDADO PARA iPHONE SAFARI / PWA Y DESKTOP) ====================
   function supportsSpeechRecognition() {
     return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
   }
 
-  function detachAndAbortRec(rec) {
-    if (!rec) return;
-    try { rec.onresult = null; } catch (_) {}
-    try { rec.onerror = null; } catch (_) {}
-    try { rec.onend = null; } catch (_) {}
-    try { rec.abort(); } catch (_) {}
+  function canUseMediaRecorderStt() {
+    return Boolean(
+      getApiKey() &&
+      navigator.mediaDevices &&
+      typeof navigator.mediaDevices.getUserMedia === "function" &&
+      typeof window.MediaRecorder !== "undefined"
+    );
   }
 
   function stopRecognition(forceAbort = false) {
-    clearTimeout(pendingMicRetryTimer);
-    pendingMicRetryTimer = null;
-    if (activeRecognition) {
-      const rec = activeRecognition;
-      if (forceAbort) {
-        activeRecognition = null;
-        detachAndAbortRec(rec);
-      } else {
-        // stop() dispara onend entregando lo que iOS Safari ya capturó en interim/final
-        try { rec.stop(); } catch (_) {
-          activeRecognition = null;
-          detachAndAbortRec(rec);
-        }
-      }
+    const sess = activeMicSession;
+    if (!sess) return false;
+    if (forceAbort) {
+      activeMicSession = null;
+      try { sess.abort(); } catch (_) {}
+      return true;
+    }
+    try {
+      sess.stop();
+      return true;
+    } catch (_) {
+      activeMicSession = null;
+      try { sess.abort(); } catch (__) {}
+      return false;
     }
   }
 
-  function startPtRecognition({ onInterim, onFinal, onError }, retryCount = 0) {
-    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SR) {
-      onError("Reconocimiento directo no disponible aquí. Toca el cuadro de abajo y usa el micrófono 🎙️ del teclado de tu iPhone.");
-      return null;
-    }
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const res = String(reader.result || "");
+        const idx = res.indexOf(",");
+        resolve(idx >= 0 ? res.slice(idx + 1) : res);
+      };
+      reader.onerror = () => reject(new Error("No se pudo leer el audio grabado"));
+      reader.readAsDataURL(blob);
+    });
+  }
 
-    // Liberar audio y cualquier sesión previa de dictado en iOS antes de abrir el micrófono
+  async function transcribeAudioWithGemini(blob, mimeType, expectedHint = "") {
+    const key = getApiKey();
+    if (!key) throw new Error("NO_API_KEY");
+    const b64 = await blobToBase64(blob);
+    if (!b64 || b64.length < 180) throw new Error("AUDIO_EMPTY");
+    const cleanMime = (mimeType || blob.type || "audio/mp4").split(";")[0].trim() || "audio/mp4";
+    const langHint = isEn() ? "American English (en-US)" : "Brazilian Portuguese (pt-BR)";
+    const promptText = [
+      `Transcribe verbatim what the speaker says in ${langHint}.`,
+      expectedHint ? `Context phrase being practiced (only as phonetic hint; transcribe what was ACTUALLY spoken): "${expectedHint}".` : "",
+      "Return ONLY the exact spoken words without quotes, labels, or explanations. If only silence/noise is heard, return EMPTY."
+    ].filter(Boolean).join(" ");
+
+    for (const model of GEMINI_MODELS) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 14000);
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(key)}`;
+        const resp = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
+          body: JSON.stringify({
+            contents: [{
+              role: "user",
+              parts: [
+                { text: promptText },
+                { inline_data: { mime_type: cleanMime, data: b64 } }
+              ]
+            }],
+            generationConfig: { temperature: 0.0, maxOutputTokens: 120 }
+          })
+        });
+        clearTimeout(timer);
+        if (!resp.ok) continue;
+        const data = await resp.json();
+        const raw = (data?.candidates?.[0]?.content?.parts || [])
+          .map((p) => p.text || "")
+          .join(" ")
+          .replace(/^["'«»\s]+|["'«»\s]+$/g, "")
+          .trim();
+        if (!raw || /^empty$/i.test(raw)) return "";
+        return raw;
+      } catch (_) {
+        clearTimeout(timer);
+      }
+    }
+    throw new Error("GEMINI_STT_FAILED");
+  }
+
+  function startMediaRecorderStt({ onInterim, onFinal, onError, expectedHint = "" }) {
+    let stream = null;
+    let recorder = null;
+    let chunks = [];
+    let delivered = false;
+    let aborted = false;
+    let stopping = false;
+    let maxTimer = null;
+    let startedAt = Date.now();
+
+    const releaseStream = () => {
+      clearTimeout(maxTimer);
+      maxTimer = null;
+      if (stream) {
+        try { stream.getTracks().forEach((t) => { try { t.stop(); } catch (_) {} }); } catch (_) {}
+        stream = null;
+      }
+    };
+
+    const sess = {
+      mode: "mediarecorder",
+      stop() {
+        if (delivered || stopping) return;
+        stopping = true;
+        if (onInterim) onInterim("⏳ Transcribiendo tu voz (HD)...");
+        if (recorder && recorder.state === "recording") {
+          try { recorder.stop(); } catch (_) {
+            releaseStream();
+            if (activeMicSession === sess) activeMicSession = null;
+            if (!delivered) { delivered = true; onError("No se pudo finalizar la grabación. Intenta de nuevo."); }
+          }
+        } else {
+          aborted = true;
+          releaseStream();
+          if (activeMicSession === sess) activeMicSession = null;
+          if (!delivered) { delivered = true; onError("Habla durante al menos 1 segundo antes de detener."); }
+        }
+      },
+      abort() {
+        aborted = true;
+        delivered = true;
+        if (activeMicSession === sess) activeMicSession = null;
+        try { if (recorder && recorder.state === "recording") recorder.stop(); } catch (_) {}
+        releaseStream();
+      }
+    };
+    activeMicSession = sess;
+
+    navigator.mediaDevices.getUserMedia({ audio: true }).then((s) => {
+      if (aborted || activeMicSession !== sess) {
+        try { s.getTracks().forEach((t) => t.stop()); } catch (_) {}
+        return;
+      }
+      stream = s;
+      startedAt = Date.now();
+      const candidates = [
+        "audio/mp4",
+        "audio/webm;codecs=opus",
+        "audio/webm",
+        "audio/ogg;codecs=opus"
+      ];
+      let chosenMime = "";
+      if (typeof MediaRecorder.isTypeSupported === "function") {
+        chosenMime = candidates.find((m) => MediaRecorder.isTypeSupported(m)) || "";
+      }
+      try {
+        recorder = chosenMime ? new MediaRecorder(stream, { mimeType: chosenMime }) : new MediaRecorder(stream);
+      } catch (_) {
+        recorder = new MediaRecorder(stream);
+      }
+      chunks = [];
+      recorder.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) chunks.push(ev.data);
+      };
+      recorder.onerror = () => {
+        releaseStream();
+        if (activeMicSession === sess) activeMicSession = null;
+        if (!delivered) {
+          delivered = true;
+          onError("Error capturando el micrófono. Intenta de nuevo.");
+        }
+      };
+      recorder.onstop = async () => {
+        const elapsedMs = Date.now() - startedAt;
+        const mimeUsed = (recorder && recorder.mimeType) || chosenMime || "audio/mp4";
+        releaseStream();
+        if (activeMicSession === sess) activeMicSession = null;
+        if (aborted || delivered) return;
+        if (elapsedMs < 280 || !chunks.length) {
+          delivered = true;
+          onError("Audio muy corto. Habla un segundo más y luego pulsa Detener.");
+          return;
+        }
+        const blob = new Blob(chunks, { type: mimeUsed });
+        try {
+          if (onInterim) onInterim("⏳ Transcribiendo tu voz (HD)...");
+          const spoken = await transcribeAudioWithGemini(blob, mimeUsed, expectedHint);
+          if (delivered) return;
+          delivered = true;
+          if (spoken) onFinal(spoken);
+          else onError("No escuché palabras claras. Habla un poco más cerca del micrófono.");
+        } catch (_) {
+          if (!delivered) {
+            delivered = true;
+            onError("No se pudo transcribir el audio. Verifica tu conexión o usa el 🎙️ del teclado.");
+          }
+        }
+      };
+
+      recorder.start(250);
+      if (onInterim) onInterim(`🎙️ Grabando en modo HD (${langShort()})... pulsa Detener al terminar`);
+      maxTimer = setTimeout(() => {
+        if (!delivered && !stopping) sess.stop();
+      }, 14000);
+    }).catch((err) => {
+      releaseStream();
+      if (activeMicSession === sess) activeMicSession = null;
+      if (delivered) return;
+      delivered = true;
+      const isDenied = err && (err.name === "NotAllowedError" || err.name === "PermissionDeniedError");
+      onError(isDenied
+        ? "Permiso de micrófono bloqueado. En iPhone ve a Ajustes → Safari → Micrófono (Permitir) o usa el 🎙️ del teclado."
+        : "No se pudo abrir el micrófono. Intenta de nuevo o usa el 🎙️ del teclado.");
+    });
+
+    return sess;
+  }
+
+  function startPtRecognition({ onInterim, onFinal, onError, expectedHint = "" }) {
+    // Liberar cualquier sesión previa, AudioContext y TTS antes de abrir el micrófono
+    cancelAutoSpeak();
     stopRecognition(true);
-    clearTimeout(sfxSuspendTimer);
+    releaseAudioCtx();
     if ("speechSynthesis" in window) {
       try { window.speechSynthesis.cancel(); } catch (_) {}
     }
-    if (audioCtx && audioCtx.state === "running") {
-      try { audioCtx.suspend(); } catch (_) {}
+
+    const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+    if ((!SR || preferMediaRecorderStt) && canUseMediaRecorderStt()) {
+      return startMediaRecorderStt({ onInterim, onFinal, onError, expectedHint });
+    }
+    if (!SR) {
+      onError("Reconocimiento directo no disponible aquí. Toca el cuadro de abajo y usa el micrófono 🎙️ del teclado de tu iPhone.");
+      return null;
     }
 
     const rec = new SR();
@@ -481,38 +688,76 @@
     let finalTranscript = "";
     let latestTranscript = "";
     let delivered = false;
+    let ended = false;
+    let manualStopRequested = false;
     let manualFallbackTimer = null;
+    let stopGuardTimer = null;
 
-    const teardown = () => {
+    const cleanup = (shouldAbort) => {
       clearTimeout(manualFallbackTimer);
-      if (activeRecognition === rec) activeRecognition = null;
-      detachAndAbortRec(rec);
+      clearTimeout(stopGuardTimer);
+      manualFallbackTimer = null;
+      stopGuardTimer = null;
+      try { rec.onresult = null; } catch (_) {}
+      try { rec.onerror = null; } catch (_) {}
+      try { rec.onend = null; } catch (_) {}
+      if (activeMicSession === sess) activeMicSession = null;
+      // NUNCA llamar rec.abort() si onend ya se disparó: en iPhone Safari corrompe el siguiente intento
+      if (shouldAbort && !ended) {
+        try { rec.abort(); } catch (_) {}
+      }
     };
 
     const finishSuccess = (txt) => {
       if (delivered) return;
       delivered = true;
-      teardown();
+      cleanup(false);
       onFinal(txt);
     };
 
-    const tryAutoRetryOrError = (code, fallbackMsg) => {
+    const finishError = (code, fallbackMsg) => {
       if (delivered) return;
       const elapsed = Date.now() - startedAt;
-      // En iPhone Safari el 2.º intento consecutivo a veces dispara un error instantáneo (<1.2s) mientras iOS libera el audio anterior:
-      // reintentar 1 vez automáticamente tras 320ms resuelve el fallo sin molestar al usuario.
-      if (retryCount < 1 && elapsed < 1200 && code !== "not-allowed") {
+      // Si WebKit/iOS Safari falló al instante en un 2.º+ intento y hay Gemini API Key, pasar automáticamente a modo HD (MediaRecorder)
+      const recoverableIosFail = (
+        code === "audio-capture" ||
+        code === "service-not-allowed" ||
+        code === "start-failed" ||
+        (code === "empty-end" && elapsed < 1100 && !manualStopRequested) ||
+        (code === "aborted" && elapsed < 1100 && !manualStopRequested)
+      );
+      if (recoverableIosFail && canUseMediaRecorderStt()) {
         delivered = true;
-        teardown();
-        pendingMicRetryTimer = setTimeout(() => {
-          pendingMicRetryTimer = null;
-          startPtRecognition({ onInterim, onFinal, onError }, retryCount + 1);
-        }, 320);
+        cleanup(true);
+        preferMediaRecorderStt = true;
+        startMediaRecorderStt({ onInterim, onFinal, onError, expectedHint });
         return;
       }
       delivered = true;
-      teardown();
+      cleanup(true);
       onError(fallbackMsg);
+    };
+
+    const sess = {
+      mode: "webspeech",
+      stop() {
+        if (delivered) return;
+        manualStopRequested = true;
+        clearTimeout(stopGuardTimer);
+        try { rec.stop(); } catch (_) {}
+        // Respaldo: si Safari no dispara onend tras stop(), entregar lo capturado o liberar el botón en <= 950ms
+        stopGuardTimer = setTimeout(() => {
+          if (delivered) return;
+          const out = (finalTranscript || latestTranscript).trim();
+          if (out) finishSuccess(out);
+          else finishError("empty-end", "No se detectó voz. Toca el micrófono, habla claro y espera un segundo antes de detener.");
+        }, 950);
+      },
+      abort() {
+        if (delivered) return;
+        delivered = true;
+        cleanup(true);
+      }
     };
 
     rec.onresult = (ev) => {
@@ -538,21 +783,25 @@
       }
       const map = {
         "not-allowed": "Permiso de micrófono bloqueado. En iPhone ve a Ajustes → Safari → Micrófono (Permitir) o usa el 🎙️ del teclado.",
-        "service-not-allowed": "Dictado de Siri/Safari ocupado o desactivado. Intenta de nuevo o usa el 🎙️ del teclado.",
-        "no-speech": "No escuché voz. Habla un poco más fuerte o acerca el iPhone.",
-        "audio-capture": "El micrófono se estaba reiniciando. Toca de nuevo para hablar.",
-        "network": "Error de red en el dictado de iOS. Verifica tu señal e intenta de nuevo."
+        "service-not-allowed": "Dictado de Siri/Safari ocupado. Toca de nuevo para hablar o usa el 🎙️ del teclado.",
+        "no-speech": "No escuché voz. Habla un poco más fuerte o acerca el micrófono.",
+        "audio-capture": "El micrófono estaba ocupado. Toca de nuevo para hablar.",
+        "network": "Error de red en el dictado. Verifica tu señal e intenta de nuevo."
       };
-      tryAutoRetryOrError(code, map[code] || `No se pudo captar voz (${code}). Intenta de nuevo o usa el 🎙️ del teclado.`);
+      finishError(code, map[code] || `No se pudo captar voz (${code}). Intenta de nuevo o usa el 🎙️ del teclado.`);
     };
 
     rec.onend = () => {
-      if (delivered) return;
+      ended = true;
+      if (delivered) {
+        cleanup(false);
+        return;
+      }
       const out = (finalTranscript || latestTranscript).trim();
       if (out) {
         finishSuccess(out);
       } else {
-        tryAutoRetryOrError("empty-end", "No se escuchó ninguna palabra. Habla claro cerca del micrófono e intenta otra vez.");
+        finishError("empty-end", "No se escuchó ninguna palabra. Habla claro cerca del micrófono e intenta otra vez.");
       }
     };
 
@@ -562,16 +811,17 @@
         const out = (finalTranscript || latestTranscript).trim();
         try { rec.stop(); } catch (_) {}
         if (out) finishSuccess(out);
-        else tryAutoRetryOrError("timeout", "Se agotó el tiempo de escucha. Toca de nuevo para hablar.");
+        else finishError("timeout", "Se agotó el tiempo de escucha. Toca de nuevo para hablar.");
       }
     }, 16000);
 
-    activeRecognition = rec;
+    activeMicSession = sess;
     try {
+      // Llamar start() 100% síncrono dentro del toque del usuario (requisito estricto de iOS Safari)
       rec.start();
-      return rec;
+      return sess;
     } catch (_) {
-      tryAutoRetryOrError("start-failed", "El micrófono de iOS se está reiniciando. Espera 1 segundo y vuelve a tocar.");
+      finishError("start-failed", "El micrófono se estaba reiniciando. Toca de nuevo para hablar.");
       return null;
     }
   }
@@ -2114,8 +2364,15 @@
     const st = document.getElementById("call-status");
 
     if (callSession.recording) {
-      stopRecognition();
       callSession.recording = false;
+      mic.disabled = true;
+      mic.textContent = "⏳ PROCESANDO...";
+      const stopped = stopRecognition(false);
+      if (!stopped) {
+        mic.disabled = false;
+        mic.textContent = "🎙️ PULSAR PARA HABLAR";
+        wave.className = "wave-box";
+      }
       return;
     }
 
@@ -2127,8 +2384,9 @@
     mic.textContent = "⏹️ DETENER Y ENVIAR";
 
     startPtRecognition({
+      expectedHint: callSession.lastSuggestion || "",
       onInterim: (txt) => {
-        if (st) st.textContent = `🎙️ «${txt}»`;
+        if (st) st.textContent = txt.startsWith("🎙️") || txt.startsWith("⏳") ? txt : `🎙️ «${txt}»`;
       },
       onFinal: (spoken) => {
         if (!callSession) return;
@@ -2141,6 +2399,7 @@
         wave.className = "wave-box error";
         st.textContent = `⚠️ ${msg}`;
         st.style.color = "var(--error)";
+        mic.disabled = false;
         mic.textContent = "🎙️ PULSAR PARA HABLAR";
       }
     });
@@ -2314,16 +2573,21 @@
     `;
 
     document.getElementById("studio-unit").onchange = (e) => {
+      stopRecognition(true);
       studioState.unitIdx = Number(e.target.value);
       studioState.phraseIdx = 0;
       renderVoiceStudio(container);
     };
-    document.getElementById("st-play").onclick = () =>
+    document.getElementById("st-play").onclick = () => {
+      stopRecognition(true);
       speakPt(p.pt, false, (s) => setMascotState("studio-mascot", s ? "speaking" : "idle"));
-    document.getElementById("st-slow").onclick = () =>
+    };
+    document.getElementById("st-slow").onclick = () => {
+      stopRecognition(true);
       speakPt(p.pt, true, (s) => setMascotState("studio-mascot", s ? "speaking" : "idle"));
-    document.getElementById("st-prev").onclick = () => { studioState.phraseIdx--; renderVoiceStudio(container); };
-    document.getElementById("st-next").onclick = () => { studioState.phraseIdx++; renderVoiceStudio(container); };
+    };
+    document.getElementById("st-prev").onclick = () => { stopRecognition(true); studioState.phraseIdx--; renderVoiceStudio(container); };
+    document.getElementById("st-next").onclick = () => { stopRecognition(true); studioState.phraseIdx++; renderVoiceStudio(container); };
 
     let recording = false;
     document.getElementById("st-mic").onclick = () => {
@@ -2333,8 +2597,15 @@
       const words = document.getElementById("st-words");
 
       if (recording) {
-        stopRecognition();
         recording = false;
+        btn.disabled = true;
+        btn.textContent = "⏳ Evaluando...";
+        const stopped = stopRecognition(false);
+        if (!stopped) {
+          btn.disabled = false;
+          btn.textContent = "🎙️ PULSAR PARA HABLAR";
+          wave.className = "wave-box";
+        }
         return;
       }
       recording = true;
@@ -2344,9 +2615,11 @@
       btn.textContent = "⏹️ DETENER Y EVALUAR";
 
       startPtRecognition({
-        onInterim: (t) => { st.textContent = `🎙️ «${t}»`; },
+        expectedHint: p.pt,
+        onInterim: (t) => { st.textContent = t.startsWith("🎙️") || t.startsWith("⏳") ? t : `🎙️ «${t}»`; },
         onFinal: (spoken) => {
           recording = false;
+          btn.disabled = false;
           btn.textContent = "🎙️ HABLAR DE NUEVO";
           const res = scorePronunciation(p.pt, spoken);
           words.innerHTML = res.wordResults.map(([w, ok]) => `<span class="w-pill ${ok ? "ok" : "bad"}">${escHtml(w)}</span>`).join("");
@@ -2389,14 +2662,8 @@
             st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
             st.style.color = "var(--gold)";
             setMascotState("studio-mascot", "sad");
-            btn.disabled = true;
-            btn.textContent = "⏳ Preparando micrófono...";
-            setTimeout(() => {
-              if (btn && !recording) {
-                btn.disabled = false;
-                btn.textContent = "🎙️ HABLAR DE NUEVO";
-              }
-            }, 450);
+            btn.disabled = false;
+            btn.textContent = "🎙️ HABLAR DE NUEVO";
           }
         },
         onError: (msg) => {
@@ -2404,14 +2671,8 @@
           wave.className = "wave-box error";
           st.textContent = `⚠️ ${msg}`;
           st.style.color = "var(--error)";
-          btn.disabled = true;
-          btn.textContent = "⏳ Reiniciando micrófono...";
-          setTimeout(() => {
-            if (btn && !recording) {
-              btn.disabled = false;
-              btn.textContent = "🎙️ PULSAR PARA HABLAR";
-            }
-          }, 450);
+          btn.disabled = false;
+          btn.textContent = "🎙️ PULSAR PARA HABLAR";
         }
       });
     };
@@ -3221,6 +3482,7 @@
   }
 
   function closeLesson() {
+    cancelAutoSpeak();
     stopRecognition(true);
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     lessonSession = null;
@@ -3305,14 +3567,19 @@
 
     document.getElementById("ex-close").onclick = closeLesson;
     if (ex.audio_pt) {
-      document.getElementById("ex-play").onclick = () =>
+      document.getElementById("ex-play").onclick = () => {
+        stopRecognition(true);
         speakPt(ex.audio_pt, false, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle"));
-      document.getElementById("ex-slow").onclick = () =>
+      };
+      document.getElementById("ex-slow").onclick = () => {
+        stopRecognition(true);
         speakPt(ex.audio_pt, true, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle"));
+      };
     }
     document.getElementById("ex-skip").onclick = () => {
+      cancelAutoSpeak();
       if (ex.tipo === "hablar") {
-        stopRecognition();
+        stopRecognition(true);
         s.completed++;
         s.skippedSpeaking += 1;
         s.combo = 0;
@@ -3331,8 +3598,13 @@
     else if (ex.tipo === "hablar") mountSpeakingEx(area, ex);
     else mountTextInput(area, ex);
 
+    cancelAutoSpeak();
     if ((ex.tipo === "escucha_escribe" || ex.tipo === "hablar") && ex.audio_pt) {
-      setTimeout(() => speakPt(ex.audio_pt, false, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle")), 220);
+      pendingAutoSpeakTimer = setTimeout(() => {
+        pendingAutoSpeakTimer = null;
+        if (activeMicSession) return;
+        speakPt(ex.audio_pt, false, (sp) => setMascotState("ex-mascot", sp ? "speaking" : "idle"));
+      }, 220);
     }
   }
 
@@ -3475,14 +3747,8 @@
         st.textContent = `🔁 ${res.score}% · Escuché: «${res.transcript}» · Intenta de nuevo`;
         st.style.color = "var(--gold)";
         setMascotState("ex-mascot", "sad");
-        btn.disabled = true;
-        btn.textContent = "⏳ Preparando micrófono...";
-        setTimeout(() => {
-          if (btn && !recording && !lessonSession?.checked) {
-            btn.disabled = false;
-            btn.textContent = "🎙️ INTENTAR DE NUEVO";
-          }
-        }, 450);
+        btn.disabled = false;
+        btn.textContent = "🎙️ INTENTAR DE NUEVO";
       }
     };
 
@@ -3507,7 +3773,12 @@
         recording = false;
         btn.disabled = true;
         btn.textContent = "⏳ Evaluando...";
-        stopRecognition();
+        const stopped = stopRecognition(false);
+        if (!stopped && !lessonSession?.checked) {
+          btn.disabled = false;
+          btn.textContent = "🎙️ INTENTAR DE NUEVO";
+          wave.className = "wave-box";
+        }
         return;
       }
       recording = true;
@@ -3517,9 +3788,11 @@
       btn.textContent = "⏹️ DETENER Y EVALUAR";
 
       startPtRecognition({
-        onInterim: (t) => { st.textContent = `🎙️ «${t}»`; },
+        expectedHint: targetPhrase,
+        onInterim: (t) => { st.textContent = t.startsWith("🎙️") || t.startsWith("⏳") ? t : `🎙️ «${t}»`; },
         onFinal: (spoken) => {
           recording = false;
+          btn.disabled = false;
           evaluateSpoken(spoken);
         },
         onError: (msg) => {
@@ -3528,14 +3801,8 @@
           st.textContent = `⚠️ ${msg}`;
           st.style.color = "var(--error)";
           document.getElementById("ex-spk-fallback")?.classList.remove("hidden");
-          btn.disabled = true;
-          btn.textContent = "⏳ Reiniciando micrófono...";
-          setTimeout(() => {
-            if (btn && !recording && !lessonSession?.checked) {
-              btn.disabled = false;
-              btn.textContent = "🎙️ INTENTAR DE NUEVO";
-            }
-          }, 450);
+          btn.disabled = false;
+          btn.textContent = "🎙️ INTENTAR DE NUEVO";
         }
       });
     };
